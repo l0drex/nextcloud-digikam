@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\DigikamSync\BackgroundJob;
 
+use OCA\DigikamSync\Service\Favorites;
 use OCA\DigikamSync\Service\PhotosBridge;
 use OCA\DigikamSync\Service\SyncService;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -16,6 +17,7 @@ class ProcessQueueJob extends TimedJob {
 		ITimeFactory $time,
 		private SyncService $sync,
 		private PhotosBridge $photos,
+		private Favorites $favorites,
 	) {
 		parent::__construct($time);
 		$this->setInterval(60);
@@ -29,7 +31,9 @@ class ProcessQueueJob extends TimedJob {
 		});
 		if ($changed) {
 			$this->photos->markOutdated();
+			$this->favorites->markOutdated();
 		}
 		$this->photos->run();
+		$this->favorites->run();
 	}
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\DigikamSync\BackgroundJob;
 
+use OCA\DigikamSync\Service\Favorites;
 use OCA\DigikamSync\Service\PhotosBridge;
 use OCA\DigikamSync\Service\Settings;
 use OCA\DigikamSync\Service\SyncService;
@@ -17,6 +18,7 @@ class CrawlJob extends TimedJob {
 		private Settings $settings,
 		private SyncService $sync,
 		private PhotosBridge $photos,
+		private Favorites $favorites,
 	) {
 		parent::__construct($time);
 		$this->setInterval(3600);
@@ -29,5 +31,6 @@ class CrawlJob extends TimedJob {
 		}
 		// Members of a group may have come or gone
 		$this->photos->markOutdated();
+		$this->favorites->markOutdated();
 	}
 }

@@ -7,6 +7,7 @@ namespace OCA\DigikamSync\Controller;
 use OCA\DigikamSync\AppInfo\Application;
 use OCA\DigikamSync\BackgroundJob\CrawlUserJob;
 use OCA\DigikamSync\Service\LibraryService;
+use OCA\DigikamSync\Service\Favorites;
 use OCA\DigikamSync\Service\PhotosBridge;
 use OCA\DigikamSync\Service\Settings;
 use OCA\DigikamSync\Service\Store;
@@ -29,6 +30,7 @@ class ApiController extends Controller {
 		private Store $store,
 		private LibraryService $library,
 		private PhotosBridge $photos,
+		private Favorites $favorites,
 		private IRootFolder $root,
 		private IJobList $jobs,
 	) {
@@ -41,6 +43,7 @@ class ApiController extends Controller {
 		return new JSONResponse([
 			'folder' => $this->settings->folder($this->userId),
 			'photosApp' => $this->settings->photosApp($this->userId),
+			'favorites' => $this->settings->favorites($this->userId),
 			'photosAppProblem' => $this->photos->problem(),
 			'status' => $this->store->status($this->userId),
 		]);
@@ -48,7 +51,7 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'PUT', url: '/api/settings')]
-	public function saveSettings(string $folder, bool $photosApp = false): JSONResponse {
+	public function saveSettings(string $folder, bool $photosApp = false, bool $favorites = false): JSONResponse {
 		$folder = trim($folder, "/ \t");
 		if ($folder !== '') {
 			try {
@@ -61,8 +64,9 @@ class ApiController extends Controller {
 			}
 			$folder = '/' . $folder;
 		}
-		$this->settings->save($this->userId, $folder, $photosApp);
+		$this->settings->save($this->userId, $folder, $photosApp, $favorites);
 		$this->photos->markOutdated();
+		$this->favorites->markOutdated();
 		if ($folder === '') {
 			$this->store->forgetUser($this->userId);
 		} else {

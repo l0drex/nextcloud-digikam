@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\DigikamSync\Command;
 
+use OCA\DigikamSync\Service\Favorites;
 use OCA\DigikamSync\Service\PhotosBridge;
 use OCA\DigikamSync\Service\Settings;
 use OCA\DigikamSync\Service\SyncService;
@@ -17,6 +18,7 @@ class Sync extends Command {
 		private Settings $settings,
 		private SyncService $sync,
 		private PhotosBridge $photos,
+		private Favorites $favorites,
 	) {
 		parent::__construct();
 	}
@@ -57,6 +59,8 @@ class Sync extends Command {
 		}
 		$this->photos->markOutdated();
 		$this->photos->run();
+		$this->favorites->markOutdated();
+		$this->favorites->run();
 		return $failed === 0 ? self::SUCCESS : self::FAILURE;
 	}
 }

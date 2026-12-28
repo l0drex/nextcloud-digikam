@@ -28,9 +28,20 @@ class Settings {
 		return array_values(array_filter($this->users(), $this->photosApp(...)));
 	}
 
-	public function save(string $userId, string $folder, bool $photosApp): void {
+	/** Make photos with five stars favorites of this user */
+	public function favorites(string $userId): bool {
+		return $this->config->getValueBool($userId, Application::APP_ID, 'favorites');
+	}
+
+	/** @return list<string> */
+	public function usersWithFavorites(): array {
+		return array_map('strval', iterator_to_array($this->config->searchUsersByValueBool(Application::APP_ID, 'favorites', true), false));
+	}
+
+	public function save(string $userId, string $folder, bool $photosApp, bool $favorites): void {
 		$this->config->setValueString($userId, Application::APP_ID, 'folder', $folder);
 		$this->config->setValueBool($userId, Application::APP_ID, 'photos_app', $photosApp);
+		$this->config->setValueBool($userId, Application::APP_ID, 'favorites', $favorites);
 	}
 
 	/** @return list<string> users that have chosen a folder */
