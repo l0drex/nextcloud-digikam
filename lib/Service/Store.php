@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\DigikamSync\Service;
 
 use OCA\DigikamSync\Metadata\Face;
+use OCA\DigikamSync\Metadata\Labels;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
@@ -185,7 +186,7 @@ class Store {
 		if (($this->state($fileId)['user'] ?? null) !== $userId) {
 			return;
 		}
-		foreach (['digikamsync_state', 'digikamsync_faces'] as $table) {
+		foreach (['digikamsync_state', 'digikamsync_faces', 'digikamsync_labels'] as $table) {
 			$query = $this->db->getQueryBuilder();
 			$query->delete($table)
 				->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
@@ -280,6 +281,77 @@ class Store {
 			->set('new_name', $query->createNamedParameter($name))
 			->where($query->expr()->eq('id', $query->createNamedParameter($faceId, IQueryBuilder::PARAM_INT)))
 			->executeStatement();
+	}
+
+	// ---- labels
+
+	/**
+	 * What users see: changes made in Nextcloud count before they are in the file.
+	 *
+	 * @return array<int, array<string, int>> file id => label kind => value
+	 */
+	public function labels(?int $fileId = null): array {
+		$result = [];
+		foreach ($this->labelRows($fileId) as $row) {
+			foreach (array_keys(Labels::MAX) as $kind) {
+				$value = (int)($row['new_' . $kind] ?? $row[$kind]);
+				if ($value > 0) {
+					$result[(int)$row['file_id']][$kind] = $value;
+				}
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * @param array<string, int> $inFile
+	 * @return array<string, int> labels changed in Nextcloud that differ from the file
+	 */
+	public function pendingLabels(int $fileId, array $inFile): array {
+		$result = [];
+		foreach ($this->labelRows($fileId) as $row) {
+			foreach (array_keys(Labels::MAX) as $kind) {
+				if ($row['new_' . $kind] !== null && (int)$row['new_' . $kind] !== ($inFile[$kind] ?? 0)) {
+					$result[$kind] = (int)$row['new_' . $kind];
+				}
+			}
+		}
+		return $result;
+	}
+
+	public function setPendingLabel(int $fileId, string $kind, int $value): void {
+		$this->db->insertIgnoreConflict('digikamsync_labels', ['file_id' => $fileId]);
+		$query = $this->db->getQueryBuilder();
+		$query->update('digikamsync_labels')
+			->set('new_' . $kind, $query->createNamedParameter($value, IQueryBuilder::PARAM_INT))
+			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/** @param array<string, int> $labels */
+	public function replaceLabels(int $fileId, array $labels): void {
+		$query = $this->db->getQueryBuilder();
+		$query->delete('digikamsync_labels')
+			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+		if ($labels === []) {
+			return;
+		}
+		$query = $this->db->getQueryBuilder();
+		$values = ['file_id' => $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)];
+		foreach ($labels as $kind => $value) {
+			$values[$kind] = $query->createNamedParameter($value, IQueryBuilder::PARAM_INT);
+		}
+		$query->insert('digikamsync_labels')->values($values)->executeStatement();
+	}
+
+	private function labelRows(?int $fileId): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('*')->from('digikamsync_labels');
+		if ($fileId !== null) {
+			$query->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
+		}
+		return $this->rows($query);
 	}
 
 	private function whereFile(IQueryBuilder $query, string $userId, int $fileId): IQueryBuilder {

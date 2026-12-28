@@ -39,14 +39,13 @@ class ApiController extends Controller {
 		return new JSONResponse([
 			'folder' => $this->settings->folder($this->userId),
 			'writeBack' => $this->settings->writeBack($this->userId),
-			'labels' => $this->settings->labels($this->userId),
 			'status' => $this->store->status($this->userId),
 		]);
 	}
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'PUT', url: '/api/settings')]
-	public function saveSettings(string $folder, bool $writeBack, bool $labels): JSONResponse {
+	public function saveSettings(string $folder, bool $writeBack): JSONResponse {
 		$folder = trim($folder, "/ \t");
 		if ($folder !== '') {
 			try {
@@ -59,9 +58,8 @@ class ApiController extends Controller {
 			}
 			$folder = '/' . $folder;
 		}
-		$changed = $writeBack !== $this->settings->writeBack($this->userId)
-			|| $labels !== $this->settings->labels($this->userId);
-		$this->settings->save($this->userId, $folder, $writeBack, $labels);
+		$changed = $writeBack !== $this->settings->writeBack($this->userId);
+		$this->settings->save($this->userId, $folder, $writeBack);
 		if ($folder === '') {
 			$this->store->forgetUser($this->userId);
 		} else {

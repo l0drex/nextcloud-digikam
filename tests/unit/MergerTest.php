@@ -18,10 +18,6 @@ final class MergerTest extends TestCase {
 			'one-way: cloud-only tag stays' => [['a'], [], ['a', 'c'], false, ['c']],
 			'case does not matter' => [['People/Al'], ['People/Al'], ['people/al'], true, ['People/Al']],
 			'numeric tag' => [['2024'], ['2024'], ['2024'], true, ['2024']],
-			'rating changed in file' => [['digiKam/Rating/3'], ['digiKam/Rating/5'], ['digiKam/Rating/3'], true, ['digiKam/Rating/5']],
-			'rating added in cloud' => [['digiKam/Rating/3'], ['digiKam/Rating/3'], ['digiKam/Rating/3', 'digiKam/Rating/5'], true, ['digiKam/Rating/5']],
-			'rating changed on both sides' => [['digiKam/Rating/1'], ['digiKam/Rating/2'], ['digiKam/Rating/3'], true, ['digiKam/Rating/2']],
-			'one-way: only the file rates' => [[], ['digiKam/Rating/2'], ['digiKam/Rating/3'], false, ['digiKam/Rating/2']],
 		];
 	}
 

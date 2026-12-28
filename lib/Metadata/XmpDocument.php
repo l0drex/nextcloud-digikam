@@ -78,31 +78,13 @@ final class XmpDocument {
 	}
 
 	public function apply(MetadataChange $change): void {
-		$addTags = $removeTags = [];
-		$labels = [];
-		foreach ($change->remove as $path) {
-			$label = Labels::fromPath($path);
-			if ($label === null) {
-				$removeTags[] = $path;
-			} else {
-				$labels[$label[0]] = 0;
-			}
-		}
-		foreach ($change->add as $path) {
-			$label = Labels::fromPath($path);
-			if ($label === null) {
-				$addTags[] = $path;
-			} else {
-				$labels[$label[0]] = $label[1];
-			}
-		}
 		foreach ($change->faces as [$face, $name]) {
 			$this->changeFace($face, $name);
 		}
-		if ($addTags !== [] || $removeTags !== []) {
-			$this->changeTags($addTags, $removeTags);
+		if ($change->add !== [] || $change->remove !== []) {
+			$this->changeTags($change->add, $change->remove);
 		}
-		foreach ($labels as $kind => $value) {
+		foreach ($change->labels as $kind => $value) {
 			$this->setLabel($kind, $value);
 		}
 	}
@@ -205,7 +187,7 @@ final class XmpDocument {
 			Labels::COLOR => (int)$color,
 			Labels::PICK => (int)$this->getValue(self::DIGIKAM, 'PickLabel'),
 		];
-		return array_filter($labels, static fn (int $v, string $k): bool => Labels::toPath($k, $v) !== null, ARRAY_FILTER_USE_BOTH);
+		return array_filter($labels, static fn (int $v, string $k): bool => $v > 0 && Labels::isValid($k, $v), ARRAY_FILTER_USE_BOTH);
 	}
 
 	private function setLabel(string $kind, int $value): void {

@@ -17,18 +17,4 @@ final class PhotoMetadata {
 		public readonly int $orientation = 1,
 	) {
 	}
-
-	/** @return list<string> tags, plus the labels written as tag paths */
-	public function paths(bool $withLabels): array {
-		$paths = $this->tags;
-		if ($withLabels) {
-			foreach ($this->labels as $kind => $value) {
-				$path = Labels::toPath($kind, $value);
-				if ($path !== null) {
-					$paths[] = $path;
-				}
-			}
-		}
-		return $paths;
-	}
 }

@@ -117,7 +117,7 @@ class PhotoFile {
 	}
 
 	private function verify(MetadataChange $change, PhotoMetadata $metadata): void {
-		$paths = array_map('mb_strtolower', $metadata->paths(true));
+		$paths = array_map('mb_strtolower', $metadata->tags);
 		foreach ($change->add as $path) {
 			if (!in_array(mb_strtolower($path), $paths, true)) {
 				throw new \RuntimeException('Refusing to write: a tag would be lost');
@@ -126,6 +126,11 @@ class PhotoFile {
 		foreach ($change->remove as $path) {
 			if (in_array(mb_strtolower($path), $paths, true)) {
 				throw new \RuntimeException('Refusing to write: a tag could not be removed');
+			}
+		}
+		foreach ($change->labels as $kind => $value) {
+			if (($metadata->labels[$kind] ?? 0) !== $value) {
+				throw new \RuntimeException('Refusing to write: a label would be lost');
 			}
 		}
 	}

@@ -185,7 +185,7 @@ final class JpegFile {
 		$kept = array_map(static fn (string $p): string => mb_strtolower(XmpDocument::leaf($p)), $change->add);
 		$removed = [];
 		foreach ($change->remove as $path) {
-			if (Labels::fromPath($path) === null && !in_array(mb_strtolower(XmpDocument::leaf($path)), $kept, true)) {
+			if (!in_array(mb_strtolower(XmpDocument::leaf($path)), $kept, true)) {
 				array_push($removed, $path, XmpDocument::leaf($path));
 			}
 		}

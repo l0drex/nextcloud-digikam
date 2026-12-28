@@ -66,8 +66,9 @@ final class JpegFileTest extends TestCase {
 
 	public function testChangeTagsAndLabels(): void {
 		$result = self::change(self::jpeg([self::xmpSegment(self::xmp())]), new MetadataChange(
-			['Places/Übersee & <Co>', 'digiKam/Rating/5'],
-			['Places/Köln', 'digiKam/Color/Orange'],
+			['Places/Übersee & <Co>'],
+			['Places/Köln'],
+			labels: ['rating' => 5, 'color' => 0],
 		));
 		$metadata = self::read($result);
 		self::assertSame(['People/Alice', 'People/Bob', 'Places/Übersee & <Co>'], $metadata->tags);
@@ -95,7 +96,7 @@ final class JpegFileTest extends TestCase {
 
 	public function testAddToFileWithoutXmp(): void {
 		$exif = [0xE1, "Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0"];
-		$result = self::change(self::jpeg([$exif, [0xDB, 'tables']]), new MetadataChange(['A/B', 'digiKam/Pick/Accepted']));
+		$result = self::change(self::jpeg([$exif, [0xDB, 'tables']]), new MetadataChange(['A/B'], labels: ['pick' => 3]));
 		$metadata = self::read($result);
 		self::assertSame(['A/B'], $metadata->tags);
 		self::assertSame(['pick' => 3], $metadata->labels);

@@ -137,7 +137,6 @@ class SyncService {
 		$this->tags->refresh();
 
 		$twoWay = $this->settings->writeBack($userId);
-		$withLabels = $this->settings->labels($userId);
 		$metadata = null;
 		$error = null;
 		try {
@@ -155,11 +154,8 @@ class SyncService {
 				$base[mb_strtolower((string)$path)] = (string)$path;
 			}
 		}
-		$inFile = Merger::key($metadata->paths($withLabels));
+		$inFile = Merger::key($metadata->tags);
 		$assigned = $this->tags->assigned($fileId, $user);
-		if (!$withLabels) {
-			$assigned = array_filter($assigned, static fn (string $p): bool => \OCA\DigikamSync\Metadata\Labels::fromPath($p) === null);
-		}
 		$inCloud = Merger::key(array_values($assigned));
 		$target = Merger::merge($base, $inFile, $inCloud, $twoWay);
 
@@ -170,13 +166,14 @@ class SyncService {
 				array_values(array_diff_key($target, $inFile)),
 				array_values(array_diff_key($inFile, $target)),
 				$faces,
+				$this->store->pendingLabels($fileId, $metadata->labels),
 			);
 			if (!$change->isEmpty()) {
 				if ($this->photos->canWrite($file)) {
 					try {
 						$metadata = $this->photos->write($file, $change);
 						$file = $this->folder($userId)?->getFirstNodeById($fileId) ?? $file;
-						$inFile = Merger::key($metadata->paths($withLabels));
+						$inFile = Merger::key($metadata->tags);
 					} catch (UnsupportedException $e) {
 						$error = $e->getMessage();
 					}
@@ -201,6 +198,7 @@ class SyncService {
 		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $newBase, $error, $assign, $unassign): void {
 			$this->tags->change($fileId, $assign, $unassign);
 			$this->store->replaceFaces($fileId, $metadata->faces, $metadata->orientation);
+			$this->store->replaceLabels($fileId, $metadata->labels);
 			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, $error);
 		});
 	}

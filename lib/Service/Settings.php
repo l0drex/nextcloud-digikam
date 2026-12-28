@@ -22,14 +22,9 @@ class Settings {
 		return $this->config->getValueBool($userId, Application::APP_ID, 'write_back');
 	}
 
-	public function labels(string $userId): bool {
-		return $this->config->getValueBool($userId, Application::APP_ID, 'labels', true);
-	}
-
-	public function save(string $userId, string $folder, bool $writeBack, bool $labels): void {
+	public function save(string $userId, string $folder, bool $writeBack): void {
 		$this->config->setValueString($userId, Application::APP_ID, 'folder', $folder);
 		$this->config->setValueBool($userId, Application::APP_ID, 'write_back', $writeBack);
-		$this->config->setValueBool($userId, Application::APP_ID, 'labels', $labels);
 	}
 
 	/** @return list<string> users that have chosen a folder */
