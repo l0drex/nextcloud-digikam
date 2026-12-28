@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace OCA\FileMetadata\Service;
 
 use OCA\FileMetadata\Metadata\JpegFile;
-use OCA\FileMetadata\Metadata\Metadata;
+use OCA\FileMetadata\Metadata\PhotoMetadata;
 use OCA\FileMetadata\Metadata\XmpDocument;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\NotFoundException;
 
 /** Reads digiKam metadata of files in Nextcloud. */
-class MetadataReader {
+class PhotoFile {
 	private const SCAN_BYTES = 1048576;
 	private const MAX_SIDECAR = 16777216;
 
@@ -20,7 +20,7 @@ class MetadataReader {
 		return str_starts_with($mimeType, 'image/') || str_starts_with($mimeType, 'video/');
 	}
 
-	public function read(File $file): Metadata {
+	public function read(File $file): PhotoMetadata {
 		if ($file->getMimeType() === 'image/jpeg') {
 			$stream = $this->open($file);
 			try {
@@ -30,7 +30,7 @@ class MetadataReader {
 			}
 		}
 		$packet = $this->sidecar($file) ?? $this->embeddedPacket($file);
-		return $packet === null ? new Metadata() : (new XmpDocument($packet))->read();
+		return $packet === null ? new PhotoMetadata() : (new XmpDocument($packet))->read();
 	}
 
 	private function sidecar(File $file): ?string {

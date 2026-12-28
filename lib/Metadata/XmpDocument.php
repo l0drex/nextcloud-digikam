@@ -60,8 +60,8 @@ final class XmpDocument {
 		$this->rdf = $rdf;
 	}
 
-	public function read(int $orientation = 1): Metadata {
-		return new Metadata($this->tags(), $this->labels(), $this->faces(), $orientation);
+	public function read(int $orientation = 1): PhotoMetadata {
+		return new PhotoMetadata($this->tags(), $this->labels(), $this->faces(), $orientation);
 	}
 
 	public static function leaf(string $path): string {

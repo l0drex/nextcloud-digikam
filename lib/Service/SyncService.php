@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OCA\FileMetadata\Service;
 
 use OCA\FileMetadata\Metadata\Face;
-use OCA\FileMetadata\Metadata\Metadata;
+use OCA\FileMetadata\Metadata\PhotoMetadata;
 use OCA\FileMetadata\Metadata\UnsupportedException;
 use OCA\FileMetadata\Metadata\XmpDocument;
 use OCP\Files\File;
@@ -30,7 +30,7 @@ class SyncService {
 		private Settings $settings,
 		private TagStore $tags,
 		private Store $store,
-		private MetadataReader $photos,
+		private PhotoFile $photos,
 		private LoggerInterface $logger,
 		private ILockingProvider $locks,
 	) {
@@ -145,7 +145,7 @@ class SyncService {
 	public function syncFile(string $userId, int $fileId, bool $force = false): void {
 		$user = $this->users->get($userId);
 		$file = $user === null ? null : $this->folder($userId)?->getFirstNodeById($fileId);
-		if ($user === null || !$file instanceof File || !MetadataReader::isSupported($file->getMimeType())) {
+		if ($user === null || !$file instanceof File || !PhotoFile::isSupported($file->getMimeType())) {
 			$this->store->forgetFile($userId, $fileId);
 			return;
 		}
@@ -251,7 +251,7 @@ class SyncService {
 	}
 
 	/** @return array<string, string> the tags of a photo without its people */
-	private function customTags(Metadata $metadata): array {
+	private function customTags(PhotoMetadata $metadata): array {
 		return array_diff_key(Merger::key($metadata->tags), $this->personTags());
 	}
 
@@ -261,7 +261,7 @@ class SyncService {
 	 *
 	 * @return list<array{0: Face, 1: string|null}>
 	 */
-	private function people(Metadata $metadata): array {
+	private function people(PhotoMetadata $metadata): array {
 		$tags = Merger::key($metadata->tags);
 		$known = array_intersect_key($tags, $this->personTags());
 		$result = $used = [];
