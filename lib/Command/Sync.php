@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\DigikamSync\Command;
 
+use OCA\DigikamSync\Service\PhotosBridge;
 use OCA\DigikamSync\Service\Settings;
 use OCA\DigikamSync\Service\SyncService;
 use Symfony\Component\Console\Command\Command;
@@ -15,6 +16,7 @@ class Sync extends Command {
 	public function __construct(
 		private Settings $settings,
 		private SyncService $sync,
+		private PhotosBridge $photos,
 	) {
 		parent::__construct();
 	}
@@ -29,6 +31,8 @@ class Sync extends Command {
 		$only = $input->getArgument('user');
 		$users = $only === null ? $this->settings->users() : [(string)$only];
 		$failed = 0;
+		// Edits made in Photos go into the queue first
+		$this->photos->run();
 		foreach ($users as $userId) {
 			if ($this->sync->folder($userId) === null) {
 				$output->writeln("<error>$userId: no folder chosen, or it is not available</error>");
@@ -53,6 +57,8 @@ class Sync extends Command {
 			}
 			$output->writeln("$userId: $done files processed");
 		}
+		$this->photos->markOutdated();
+		$this->photos->run();
 		return $failed === 0 ? self::SUCCESS : self::FAILURE;
 	}
 }
