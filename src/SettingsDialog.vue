@@ -11,7 +11,7 @@
 						<NcIconSvgWrapper :path="mdiFolderOpenOutline" />
 					</template>
 				</NcFormBoxButton>
-				<NcFormBoxButton v-if="settings.folder" label="Turn off the sync" :disabled="saving" @click="save('', settings.photosApp)">
+				<NcFormBoxButton v-if="settings.folder" label="Turn off the sync" :disabled="saving" @click="save({ folder: '' })">
 					<template #icon>
 						<NcIconSvgWrapper :path="mdiSyncOff" />
 					</template>
@@ -25,13 +25,20 @@
 			<template #icon>
 				<NcIconSvgWrapper :path="mdiImageMultipleOutline" />
 			</template>
-			<NcFormBoxSwitch
-				v-if="settings"
-				:model-value="settings.photosApp"
-				label="Show people in the Photos app"
-				:description="PHOTOS_HINTS[settings.photosAppProblem]"
-				:disabled="saving"
-				@update:model-value="save(settings.folder, $event)" />
+			<NcFormBox v-if="settings">
+				<NcFormBoxSwitch
+					:model-value="settings.photosApp"
+					label="Show people in the Photos app"
+					:description="PHOTOS_HINTS[settings.photosAppProblem]"
+					:disabled="saving"
+					@update:model-value="save({ photosApp: $event })" />
+				<NcFormBoxSwitch
+					:model-value="settings.favorites"
+					label="Add photos with 5 stars to my favorites"
+					description="Only for you, also in shared folders that someone else has set up. Favorites you add yourself are kept."
+					:disabled="saving"
+					@update:model-value="save({ favorites: $event })" />
+			</NcFormBox>
 		</NcAppSettingsSection>
 		<NcAppSettingsSection id="sync" name="Sync">
 			<template #icon>
@@ -90,9 +97,10 @@ async function run(action) {
 	}
 }
 
-const save = (folder, photosApp) => run(async () => {
+const save = (changes) => run(async () => {
+	const { folder, photosApp, favorites } = { ...settings.value, ...changes }
 	const changed = folder !== settings.value.folder
-	settings.value = await saveSettings(folder, photosApp)
+	settings.value = await saveSettings(folder, photosApp, favorites)
 	scheduled.value = changed && folder !== ''
 })
 
@@ -120,7 +128,7 @@ async function chooseFolder() {
 		error.value = 'Choose a folder inside your files, not all of them.'
 		return
 	}
-	await save(folder, settings.value.photosApp)
+	await save({ folder })
 }
 
 watch(open, (isOpen) => {
