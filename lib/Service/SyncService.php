@@ -189,9 +189,8 @@ class SyncService {
 		// Remember the tags that came from the file, to remove them once they are gone there
 		$newBase = [];
 		foreach ($inFile as $key => $path) {
-			if (isset($nowAssigned[$key])) {
-				$newBase[$path] = $nowAssigned[$key];
-			}
+			// The app also shows tags that the user may not create in Nextcloud
+			$newBase[$path] = $nowAssigned[$key] ?? 0;
 		}
 		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $people, $newBase, $assign, $unassign, $leftover): void {
 			$this->tags->change($fileId, $assign, [...$unassign, ...array_keys($leftover)]);
