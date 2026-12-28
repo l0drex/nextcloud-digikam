@@ -14,10 +14,23 @@ class Store {
 	public const REMOVE = 2;
 
 	private const MAX_ATTEMPTS = 5;
+	private const BATCH = 50;
 
 	public function __construct(
 		private IDBConnection $db,
 	) {
+	}
+
+	/** Many small commits are slow, each one waits for the disk */
+	public function transaction(callable $action): void {
+		$this->db->beginTransaction();
+		try {
+			$action();
+			$this->db->commit();
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
 	}
 
 	// ---- queue
@@ -38,30 +51,62 @@ class Store {
 		]);
 	}
 
-	/** @return array{id: int, user_id: string, file_id: int, forced: bool}|null */
-	public function nextInQueue(int $afterId, ?string $userId = null): ?array {
+	/** @param list<int> $fileIds */
+	public function enqueueAll(string $userId, array $fileIds): void {
+		foreach (array_chunk($fileIds, 500) as $chunk) {
+			$this->transaction(function () use ($userId, $chunk): void {
+				foreach ($chunk as $fileId) {
+					$this->enqueue($userId, $fileId);
+				}
+			});
+		}
+	}
+
+	public function lastQueueId(): int {
 		$query = $this->db->getQueryBuilder();
-		$query->select('id', 'user_id', 'file_id', 'forced')->from('digikamsync_queue')
-			->where($query->expr()->gt('id', $query->createNamedParameter($afterId, IQueryBuilder::PARAM_INT)))
+		$query->select($query->func()->max('id'))->from('digikamsync_queue');
+		return (int)$query->executeQuery()->fetchOne();
+	}
+
+	/**
+	 * Takes files out of the queue. Changes made in Nextcloud come first and one
+	 * at a time, so that none is lost if the process dies. The others come in
+	 * batches, the hourly check would find them again.
+	 *
+	 * @param int $maxId ignore files queued later, among them those that just failed
+	 * @return list<array{userId: string, fileId: int, forced: bool, attempts: int}>
+	 */
+	public function claim(int $maxId, ?string $userId = null): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('id', 'user_id', 'file_id', 'forced', 'attempts')->from('digikamsync_queue')
+			->where($query->expr()->lte('id', $query->createNamedParameter($maxId, IQueryBuilder::PARAM_INT)))
 			->andWhere($query->expr()->lt('attempts', $query->createNamedParameter(self::MAX_ATTEMPTS, IQueryBuilder::PARAM_INT)))
-			->orderBy('id')->setMaxResults(1);
+			->orderBy('forced', 'DESC')->addOrderBy('id')->setMaxResults(self::BATCH);
 		if ($userId !== null) {
 			$query->andWhere($query->expr()->eq('user_id', $query->createNamedParameter($userId)));
 		}
-		$row = $this->rows($query)[0] ?? null;
-		return $row === null ? null : [
-			'id' => (int)$row['id'],
-			'user_id' => (string)$row['user_id'],
-			'file_id' => (int)$row['file_id'],
-			'forced' => (bool)$row['forced'],
-		];
-	}
-
-	public function dequeue(int $id): void {
-		$query = $this->db->getQueryBuilder();
-		$query->delete('digikamsync_queue')
-			->where($query->expr()->eq('id', $query->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
+		$rows = $this->rows($query);
+		if ($rows !== [] && (bool)$rows[0]['forced']) {
+			$rows = [$rows[0]];
+		}
+		$claimed = [];
+		$this->transaction(function () use ($rows, &$claimed): void {
+			foreach ($rows as $row) {
+				$query = $this->db->getQueryBuilder();
+				$query->delete('digikamsync_queue')
+					->where($query->expr()->eq('id', $query->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)));
+				// Another process may have taken it in the meantime
+				if ($query->executeStatement() === 1) {
+					$claimed[] = [
+						'userId' => (string)$row['user_id'],
+						'fileId' => (int)$row['file_id'],
+						'forced' => (bool)$row['forced'],
+						'attempts' => (int)$row['attempts'],
+					];
+				}
+			}
+		});
+		return $claimed;
 	}
 
 	/** Puts a file back after a failure. It is given up after a few attempts. */
@@ -73,13 +118,6 @@ class Store {
 		$query = $this->db->getQueryBuilder();
 		$query->update('digikamsync_queue')->set('attempts', $query->createNamedParameter($attempts, IQueryBuilder::PARAM_INT));
 		$this->whereFile($query, $userId, $fileId)->executeStatement();
-	}
-
-	public function attempts(int $queueId): int {
-		$query = $this->db->getQueryBuilder();
-		$query->select('attempts')->from('digikamsync_queue')
-			->where($query->expr()->eq('id', $query->createNamedParameter($queueId, IQueryBuilder::PARAM_INT)));
-		return (int)($this->rows($query)[0]['attempts'] ?? 0);
 	}
 
 	// ---- state
@@ -215,8 +253,7 @@ class Store {
 
 	/** @param list<Face> $faces */
 	public function replaceFaces(int $fileId, array $faces, int $orientation): void {
-		$this->db->beginTransaction();
-		try {
+		$this->transaction(function () use ($fileId, $faces, $orientation): void {
 			$query = $this->db->getQueryBuilder();
 			$query->delete('digikamsync_faces')
 				->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
@@ -233,11 +270,7 @@ class Store {
 					'orientation' => $query->createNamedParameter($orientation, IQueryBuilder::PARAM_INT),
 				])->executeStatement();
 			}
-			$this->db->commit();
-		} catch (\Throwable $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
+		});
 	}
 
 	public function setPending(int $faceId, int $pending, string $name = ''): void {

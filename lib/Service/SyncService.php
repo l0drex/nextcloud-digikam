@@ -49,15 +49,14 @@ class SyncService {
 			return 0;
 		}
 		$known = $this->store->etags();
-		$queued = 0;
+		$changed = [];
 		$found = false;
 		foreach (['image', 'video'] as $type) {
 			foreach ($folder->searchByMime($type) as $node) {
 				$found = true;
 				$id = $node->getId();
 				if (!isset($known[$id]) || $known[$id]['etag'] !== $node->getEtag()) {
-					$this->store->enqueue($userId, $id);
-					$queued++;
+					$changed[] = $id;
 				}
 				unset($known[$id]);
 			}
@@ -70,7 +69,8 @@ class SyncService {
 				}
 			}
 		}
-		return $queued;
+		$this->store->enqueueAll($userId, $changed);
+		return count($changed);
 	}
 
 	/**
@@ -80,27 +80,46 @@ class SyncService {
 	 */
 	public function processQueue(int $seconds, ?string $userId = null, ?callable $progress = null): void {
 		$end = time() + $seconds;
-		$last = 0;
-		while (time() < $end && ($item = $this->store->nextInQueue($last, $userId)) !== null) {
-			$last = $item['id'];
-			$attempts = $this->store->attempts($item['id']);
-			// Remove first: a change that arrives during the sync queues the file again
-			$this->store->dequeue($item['id']);
-			$error = null;
+		$maxId = $this->store->lastQueueId();
+		while (time() < $end && ($items = $this->store->claim($maxId, $userId)) !== []) {
+			$run = function () use ($items, $progress): void {
+				foreach ($items as $item) {
+					$error = $this->trySyncFile($item['userId'], $item['fileId'], $item['forced'], $item['attempts']);
+					if ($progress !== null) {
+						$progress($item['fileId'], $error);
+					}
+				}
+			};
+			// Photos must not be written inside a transaction, it could be rolled back
+			$mayWrite = array_filter($items, fn (array $item): bool => $this->settings->writeBack($item['userId'])) !== [];
+			if ($mayWrite) {
+				$run();
+				continue;
+			}
 			try {
-				$this->syncFile($item['user_id'], $item['file_id'], $item['forced']);
+				$this->store->transaction($run);
 			} catch (\Throwable $e) {
-				$error = $e->getMessage() !== '' ? $e->getMessage() : $e::class;
-				$this->logger->warning('Could not sync file {file}: {message}', [
-					'file' => $item['file_id'], 'message' => $error, 'exception' => $e, 'app' => 'digikamsync',
-				]);
-				$state = $this->store->state($item['file_id']);
-				$this->store->saveState($item['user_id'], $item['file_id'], $state['etag'] ?? '', $state['base'] ?? [], $error);
-				$this->store->requeue($item['user_id'], $item['file_id'], true, $attempts + 1);
+				// One file broke the whole batch, find out which
+				$this->logger->info('Syncing files one by one', ['exception' => $e, 'app' => 'digikamsync']);
+				$run();
 			}
-			if ($progress !== null) {
-				$progress($item['file_id'], $error);
-			}
+		}
+	}
+
+	/** @return string|null what went wrong */
+	private function trySyncFile(string $userId, int $fileId, bool $force, int $attempts): ?string {
+		try {
+			$this->syncFile($userId, $fileId, $force);
+			return null;
+		} catch (\Throwable $e) {
+			$error = $e->getMessage() !== '' ? $e->getMessage() : $e::class;
+			$this->logger->warning('Could not sync file {file}: {message}', [
+				'file' => $fileId, 'message' => $error, 'exception' => $e, 'app' => 'digikamsync',
+			]);
+			$state = $this->store->state($fileId);
+			$this->store->saveState($userId, $fileId, $state['etag'] ?? '', $state['base'] ?? [], $error);
+			$this->store->requeue($userId, $fileId, true, $attempts + 1);
+			return $error;
 		}
 	}
 
@@ -167,7 +186,7 @@ class SyncService {
 			}
 		}
 
-		$nowAssigned = $this->updateTags($fileId, $user, $assigned, $target);
+		[$nowAssigned, $assign, $unassign] = $this->resolveTags($user, $assigned, $target);
 
 		// Remember only what both sides really have. Everything else is still open.
 		$newBase = [];
@@ -179,16 +198,20 @@ class SyncService {
 				$newBase[$path] = $this->baseId($state['base'] ?? [], (string)$key);
 			}
 		}
-		$this->store->replaceFaces($fileId, $metadata->faces, $metadata->orientation);
-		$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, $error);
+		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $newBase, $error, $assign, $unassign): void {
+			$this->tags->change($fileId, $assign, $unassign);
+			$this->store->replaceFaces($fileId, $metadata->faces, $metadata->orientation);
+			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, $error);
+		});
 	}
 
 	/**
 	 * @param array<int, string> $assigned
 	 * @param array<string, string> $target
-	 * @return array<string, int> lower case path => tag id, as assigned now
+	 * @return array{0: array<string, int>, 1: list<int>, 2: list<int>} lower case path => tag id
+	 *     as it will be, tags to assign, tags to unassign
 	 */
-	private function updateTags(int $fileId, IUser $user, array $assigned, array $target): array {
+	private function resolveTags(IUser $user, array $assigned, array $target): array {
 		$result = $assign = $unassign = [];
 		foreach ($assigned as $id => $path) {
 			$key = mb_strtolower($path);
@@ -205,8 +228,7 @@ class SyncService {
 				$result[$key] = $id;
 			}
 		}
-		$this->tags->change($fileId, array_values(array_unique($assign)), $unassign);
-		return $result;
+		return [$result, array_values(array_unique($assign)), $unassign];
 	}
 
 	/** @param array<string, int> $base */

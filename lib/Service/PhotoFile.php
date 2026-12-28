@@ -34,7 +34,7 @@ class PhotoFile {
 
 	public function read(File $file): PhotoMetadata {
 		if ($file->getMimeType() === 'image/jpeg') {
-			$stream = $this->open($file);
+			$stream = $this->openUnlocked($file);
 			try {
 				return JpegFile::parse($stream)->read();
 			} finally {
@@ -145,7 +145,7 @@ class PhotoFile {
 
 	/** RAW, PNG, WebP and others usually hold the packet as plain text near the start */
 	private function embeddedPacket(File $file): ?string {
-		$stream = $this->open($file);
+		$stream = $this->openUnlocked($file);
 		try {
 			$data = (string)stream_get_contents($stream, self::SCAN_BYTES);
 		} finally {
@@ -154,6 +154,21 @@ class PhotoFile {
 		$start = strpos($data, '<x:xmpmeta');
 		$end = $start === false ? false : strpos($data, '</x:xmpmeta>', $start);
 		return $end === false ? null : substr($data, $start, $end + strlen('</x:xmpmeta>') - $start);
+	}
+
+	/**
+	 * For reading metadata. Goes past Nextcloud's file locks, which would cost
+	 * more than the reading itself. If the file is being replaced right now, it
+	 * is queued again once that is done.
+	 *
+	 * @return resource
+	 */
+	private function openUnlocked(File $file) {
+		$stream = $file->getStorage()->fopen($file->getInternalPath(), 'r');
+		if (!is_resource($stream)) {
+			throw new \RuntimeException('Could not open the file');
+		}
+		return $stream;
 	}
 
 	/** @return resource */
