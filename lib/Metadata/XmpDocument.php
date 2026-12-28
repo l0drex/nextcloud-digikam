@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Metadata;
+namespace OCA\ProPhoto\Metadata;
 
 /**
  * Reads the parts of an XMP packet that digiKam uses for tags, labels and faces.

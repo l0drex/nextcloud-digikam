@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use OCA\FileMetadata\Metadata\JpegFile;
-use OCA\FileMetadata\Metadata\PhotoMetadata;
-use OCA\FileMetadata\Metadata\UnsupportedException;
+use OCA\ProPhoto\Metadata\JpegFile;
+use OCA\ProPhoto\Metadata\PhotoMetadata;
+use OCA\ProPhoto\Metadata\UnsupportedException;
 use PHPUnit\Framework\TestCase;
 
 final class JpegFileTest extends TestCase {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Metadata;
+namespace OCA\ProPhoto\Metadata;
 
 /** digiKam's rating, colour label and pick label. 0 means not set. */
 final class Labels {

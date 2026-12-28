@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Service;
+namespace OCA\ProPhoto\Service;
 
 /** Photos by digiKam tag. A tag includes the photos of all tags below it. */
 final class TagTree {

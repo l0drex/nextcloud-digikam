@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Listener;
+namespace OCA\ProPhoto\Listener;
 
-use OCA\FileMetadata\Service\Favorites;
-use OCA\FileMetadata\Service\Store;
+use OCA\ProPhoto\Service\Favorites;
+use OCA\ProPhoto\Service\Store;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\User\Events\UserDeletedEvent;

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Service;
+namespace OCA\ProPhoto\Service;
 
-use OCA\FileMetadata\AppInfo\Application;
+use OCA\ProPhoto\AppInfo\Application;
 use OCP\Config\IUserConfig;
 
 class Settings {

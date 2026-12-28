@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Service;
+namespace OCA\ProPhoto\Service;
 
-use OCA\FileMetadata\Metadata\Labels;
+use OCA\ProPhoto\Metadata\Labels;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\ICache;
@@ -25,7 +25,7 @@ class LibraryService {
 		private Store $store,
 		ICacheFactory $cacheFactory,
 	) {
-		$this->cache = $cacheFactory->createDistributed('filemetadata');
+		$this->cache = $cacheFactory->createDistributed('prophoto');
 	}
 
 	/** @return list<array{name: string, count: int, cover: array}> */

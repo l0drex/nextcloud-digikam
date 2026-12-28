@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Service;
+namespace OCA\ProPhoto\Service;
 
 /**
  * Merges the tags of a file into those in Nextcloud. All arrays are lower case path => path as

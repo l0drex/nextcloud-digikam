@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\BackgroundJob;
+namespace OCA\ProPhoto\BackgroundJob;
 
-use OCA\FileMetadata\Service\Favorites;
-use OCA\FileMetadata\Service\PhotosBridge;
-use OCA\FileMetadata\Service\Settings;
-use OCA\FileMetadata\Service\SyncService;
+use OCA\ProPhoto\Service\Favorites;
+use OCA\ProPhoto\Service\PhotosBridge;
+use OCA\ProPhoto\Service\Settings;
+use OCA\ProPhoto\Service\SyncService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 

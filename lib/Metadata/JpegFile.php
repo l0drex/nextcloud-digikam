@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Metadata;
+namespace OCA\ProPhoto\Metadata;
 
 /** Reads the metadata of a JPEG file. Only its header is loaded. */
 final class JpegFile {

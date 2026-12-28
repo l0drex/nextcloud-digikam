@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Tests;
+namespace OCA\ProPhoto\Tests;
 
-use OCA\FileMetadata\Service\TagTree;
+use OCA\ProPhoto\Service\TagTree;
 use PHPUnit\Framework\TestCase;
 
 class TagTreeTest extends TestCase {

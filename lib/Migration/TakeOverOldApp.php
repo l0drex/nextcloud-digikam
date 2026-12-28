@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Migration;
+namespace OCA\ProPhoto\Migration;
 
 use OCP\Config\IUserConfig;
 use OCP\IDBConnection;
@@ -10,12 +10,13 @@ use OCP\Migration\IOutput;
 use OCP\Migration\IRepairStep;
 
 /**
- * This app was called digiKam Sync up to version 0.7. Migrations cannot do this,
- * Nextcloud only applies their schema when an app is installed.
+ * This app was called digiKam Sync up to version 0.7, and Metadata in version 0.8.
+ * Migrations cannot do this, Nextcloud only applies their schema when an app is installed.
  */
-class TakeOverDigikamSync implements IRepairStep {
-	private const OLD_APP = 'digikamsync';
-	private const APP = 'filemetadata';
+class TakeOverOldApp implements IRepairStep {
+	/** The latest one comes first, it has the newest data */
+	private const OLD_APPS = ['filemetadata', 'digikamsync'];
+	private const APP = 'prophoto';
 
 	/** Tables to take over, with their columns. The queue is filled again by the next check for changes. */
 	private const TABLES = [
@@ -34,7 +35,7 @@ class TakeOverDigikamSync implements IRepairStep {
 	}
 
 	public function getName(): string {
-		return 'Take over the data of digiKam Sync';
+		return 'Take over the data of digiKam Sync or Metadata';
 	}
 
 	public function run(IOutput $output): void {
@@ -42,27 +43,36 @@ class TakeOverDigikamSync implements IRepairStep {
 		if ($this->hasData()) {
 			return;
 		}
-		foreach (self::TABLES as $name => $columns) {
-			if ($this->db->tableExists(self::OLD_APP . '_' . $name)) {
-				$this->copy($name, $columns);
+		foreach (self::OLD_APPS as $app) {
+			if ($this->db->tableExists($app . '_state')) {
+				$this->takeOver($app);
+				return;
 			}
 		}
-		foreach ($this->config->getValuesByUsers(self::OLD_APP, 'folder') as $userId => $folder) {
+	}
+
+	private function takeOver(string $app): void {
+		foreach (self::TABLES as $name => $columns) {
+			if ($this->db->tableExists($app . '_' . $name)) {
+				$this->copy($app, $name, $columns);
+			}
+		}
+		foreach ($this->config->getValuesByUsers($app, 'folder') as $userId => $folder) {
 			$this->config->setValueString((string)$userId, self::APP, 'folder', (string)$folder);
 		}
 		foreach (['photos_app', 'favorites'] as $key) {
-			foreach ($this->config->searchUsersByValueBool(self::OLD_APP, $key, true) as $userId) {
+			foreach ($this->config->searchUsersByValueBool($app, $key, true) as $userId) {
 				$this->config->setValueBool((string)$userId, self::APP, $key, true);
 			}
 		}
 	}
 
 	/** @param list<string> $columns */
-	private function copy(string $name, array $columns): void {
+	private function copy(string $app, string $name, array $columns): void {
 		$last = 0;
 		do {
 			$query = $this->db->getQueryBuilder();
-			$query->select('*')->from(self::OLD_APP . '_' . $name)
+			$query->select('*')->from($app . '_' . $name)
 				->where($query->expr()->gt('id', $query->createNamedParameter($last)))
 				->orderBy('id')->setMaxResults(500);
 			$result = $query->executeQuery();

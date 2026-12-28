@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\AppInfo;
+namespace OCA\ProPhoto\AppInfo;
 
-use OCA\FileMetadata\Listener\FileListener;
-use OCA\FileMetadata\Listener\UserDeletedListener;
+use OCA\ProPhoto\Listener\FileListener;
+use OCA\ProPhoto\Listener\UserDeletedListener;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -15,7 +15,7 @@ use OCP\Files\Events\Node\NodeWrittenEvent;
 use OCP\User\Events\UserDeletedEvent;
 
 class Application extends App implements IBootstrap {
-	public const APP_ID = 'filemetadata';
+	public const APP_ID = 'prophoto';
 
 	public function __construct() {
 		parent::__construct(self::APP_ID);

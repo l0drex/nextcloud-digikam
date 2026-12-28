@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Service;
+namespace OCA\ProPhoto\Service;
 
-use OCA\FileMetadata\AppInfo\Application;
-use OCA\FileMetadata\Metadata\Labels;
+use OCA\ProPhoto\AppInfo\Application;
+use OCA\ProPhoto\Metadata\Labels;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IAppConfig;
 use OCP\IDBConnection;
@@ -21,7 +21,7 @@ use Psr\Log\LoggerInterface;
  */
 class Favorites {
 	private const OUTDATED = 'favorites_outdated';
-	private const TABLE = 'filemetadata_favorites';
+	private const TABLE = 'prophoto_favorites';
 
 	public function __construct(
 		private ITagManager $tags,

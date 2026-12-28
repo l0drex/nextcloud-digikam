@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Listener;
+namespace OCA\ProPhoto\Listener;
 
-use OCA\FileMetadata\Service\PhotoFile;
-use OCA\FileMetadata\Service\Settings;
-use OCA\FileMetadata\Service\Store;
+use OCA\ProPhoto\Service\PhotoFile;
+use OCA\ProPhoto\Service\Settings;
+use OCA\ProPhoto\Service\Store;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\Files\Events\Node\NodeCreatedEvent;
@@ -52,7 +52,7 @@ class FileListener implements IEventListener {
 			}
 		} catch (\Throwable $e) {
 			// Never let an upload fail because of this app, the hourly check catches up
-			$this->logger->warning('Could not queue a file for sync', ['exception' => $e, 'app' => 'filemetadata']);
+			$this->logger->warning('Could not queue a file for sync', ['exception' => $e, 'app' => 'prophoto']);
 		}
 	}
 }

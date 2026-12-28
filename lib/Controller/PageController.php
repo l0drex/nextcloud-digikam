@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Controller;
+namespace OCA\ProPhoto\Controller;
 
-use OCA\FileMetadata\AppInfo\Application;
+use OCA\ProPhoto\AppInfo\Application;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -22,8 +22,8 @@ class PageController extends Controller {
 	#[NoCSRFRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/')]
 	public function index(): TemplateResponse {
-		Util::addScript(Application::APP_ID, 'filemetadata-main');
-		Util::addStyle(Application::APP_ID, 'filemetadata-style');
+		Util::addScript(Application::APP_ID, 'prophoto-main');
+		Util::addStyle(Application::APP_ID, 'prophoto-style');
 		return new TemplateResponse(Application::APP_ID, 'main');
 	}
 }

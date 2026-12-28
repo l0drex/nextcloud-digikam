@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\BackgroundJob;
+namespace OCA\ProPhoto\BackgroundJob;
 
-use OCA\FileMetadata\Service\SyncService;
+use OCA\ProPhoto\Service\SyncService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\QueuedJob;
 

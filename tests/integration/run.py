@@ -57,7 +57,7 @@ def request(user, method, path, body=None, headers=None, pw=PW):
 
 
 def api(user, method, path, body=None):
-    status, data, _ = request(user, method, '/index.php/apps/filemetadata/api' + path, body)
+    status, data, _ = request(user, method, '/index.php/apps/prophoto/api' + path, body)
     return status, json.loads(data or b'null') if data[:1] in b'[{n' else data[:200]
 
 
@@ -96,7 +96,7 @@ def tags(file_id):
 
 
 def sync():
-    return occ('filemetadata:sync', ALICE)
+    return occ('prophoto:sync', ALICE)
 
 
 def parallel(*calls):
@@ -205,8 +205,8 @@ for job in ('CrawlJob', 'ProcessQueueJob'):
     listing = json.loads(occ('background-job:list', '--output=json', '--limit=500'))
     occ('background-job:execute', '--force-execute', str(next(j['id'] for j in listing if j['class'].endswith(job))))
 check('background jobs sync new photos', 'Frida' in names(READER), names(READER))
-status, page, _ = request(READER, 'GET', '/index.php/apps/filemetadata/')
-check('the page loads', status == 200 and b'id="filemetadata"' in page, status)
+status, page, _ = request(READER, 'GET', '/index.php/apps/prophoto/')
+check('the page loads', status == 200 and b'id="prophoto"' in page, status)
 _, s = api(ALICE, 'GET', '/settings')
 check('no problems are reported', s['status']['failed'] == 0 and s['status']['queued'] == 0, s)
 

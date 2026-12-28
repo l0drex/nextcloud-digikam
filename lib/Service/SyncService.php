@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Service;
+namespace OCA\ProPhoto\Service;
 
-use OCA\FileMetadata\Metadata\Face;
-use OCA\FileMetadata\Metadata\PhotoMetadata;
-use OCA\FileMetadata\Metadata\UnsupportedException;
-use OCA\FileMetadata\Metadata\XmpDocument;
+use OCA\ProPhoto\Metadata\Face;
+use OCA\ProPhoto\Metadata\PhotoMetadata;
+use OCA\ProPhoto\Metadata\UnsupportedException;
+use OCA\ProPhoto\Metadata\XmpDocument;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -19,7 +19,7 @@ use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
 
 class SyncService {
-	private const LOCK = 'filemetadata/queue';
+	private const LOCK = 'prophoto/queue';
 
 	/** @var array<string, string>|null lower case path => path, see Store::personTags() */
 	private ?array $personTags = null;
@@ -119,7 +119,7 @@ class SyncService {
 				$this->store->transaction($run);
 			} catch (\Throwable $e) {
 				// One file broke the whole batch, find out which
-				$this->logger->info('Syncing files one by one', ['exception' => $e, 'app' => 'filemetadata']);
+				$this->logger->info('Syncing files one by one', ['exception' => $e, 'app' => 'prophoto']);
 				$run();
 			}
 		}
@@ -133,7 +133,7 @@ class SyncService {
 		} catch (\Throwable $e) {
 			$error = $e->getMessage() !== '' ? $e->getMessage() : $e::class;
 			$this->logger->warning('Could not sync file {file}: {message}', [
-				'file' => $fileId, 'message' => $error, 'exception' => $e, 'app' => 'filemetadata',
+				'file' => $fileId, 'message' => $error, 'exception' => $e, 'app' => 'prophoto',
 			]);
 			$state = $this->store->state($fileId);
 			$this->store->saveState($userId, $fileId, $state['etag'] ?? '', $state['base'] ?? [], $error);

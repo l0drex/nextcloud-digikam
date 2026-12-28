@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Service;
+namespace OCA\ProPhoto\Service;
 
 use OCP\App\IAppManager;
 use OCP\DB\QueryBuilder\IQueryBuilder;

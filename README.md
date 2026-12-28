@@ -1,4 +1,4 @@
-# Metadata for Nextcloud
+# Pro Photo for Nextcloud
 
 Shows the tags, labels and named faces from [digiKam](https://www.digikam.org) in Nextcloud. The sync goes one way: digiKam
 decides, and the app never changes your photos.
@@ -20,33 +20,33 @@ Requires Nextcloud 35. The interface has to be built, which needs [Node.js](http
 
 ```sh
 cd /path/to/nextcloud/custom_apps
-git clone -b dev https://github.com/l0drex/nextcloud-pro-photo.git filemetadata
-(cd filemetadata && npm ci --ignore-scripts && npm run build)
-php /path/to/nextcloud/occ app:enable filemetadata
+git clone -b dev https://github.com/l0drex/nextcloud-pro-photo.git prophoto
+(cd prophoto && npm ci --ignore-scripts && npm run build)
+php /path/to/nextcloud/occ app:enable prophoto
 ```
 
-The directory has to be called `filemetadata`. If the server has no Node.js, build on another computer and copy the `js` and
+The directory has to be called `prophoto`. If the server has no Node.js, build on another computer and copy the `js` and
 `css` folders. `node_modules` is only needed for building.
 
 To update, run `git pull`, build again, and then run `php occ upgrade`.
 
-Open **Metadata** in Nextcloud, go to **Settings** and choose the photo folder. The first sync runs in the background,
+Open **Pro Photo** in Nextcloud, go to **Settings** and choose the photo folder. The first sync runs in the background,
 which needs [cron](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/background_jobs_configuration.html).
-To run it right away, use `php occ filemetadata:sync`.
+To run it right away, use `php occ prophoto:sync`.
 
-### Update from digiKam Sync
+### Update from digiKam Sync or Metadata
 
-Up to version 0.7 this app was called digiKam Sync. Rename its folder, and the new app takes over all settings, tags, people
-and favorites:
+This app was called digiKam Sync up to version 0.7, and Metadata (`filemetadata`) in version 0.8. Rename its folder, and the
+new app takes over all settings, tags, people and favorites:
 
 ```sh
 cd /path/to/nextcloud/custom_apps
-mv digikamsync filemetadata
-(cd filemetadata && git pull && npm ci --ignore-scripts && npm run build)
-php /path/to/nextcloud/occ app:enable filemetadata
+mv digikamsync prophoto  # or: mv filemetadata prophoto
+(cd prophoto && git pull https://github.com/l0drex/nextcloud-pro-photo.git dev && npm ci --ignore-scripts && npm run build)
+php /path/to/nextcloud/occ app:enable prophoto
 ```
 
-Do **not** disable or remove digiKam Sync before that. Nextcloud would run its cleanup, which removes the favorites and the
+Do **not** disable or remove the old app before that. Nextcloud would run its cleanup, which removes the favorites and the
 people in Photos.
 
 ### Group folders

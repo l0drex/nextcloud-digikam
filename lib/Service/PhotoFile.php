@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Service;
+namespace OCA\ProPhoto\Service;
 
-use OCA\FileMetadata\Metadata\JpegFile;
-use OCA\FileMetadata\Metadata\PhotoMetadata;
-use OCA\FileMetadata\Metadata\XmpDocument;
+use OCA\ProPhoto\Metadata\JpegFile;
+use OCA\ProPhoto\Metadata\PhotoMetadata;
+use OCA\ProPhoto\Metadata\XmpDocument;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\NotFoundException;

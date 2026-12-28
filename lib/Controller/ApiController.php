@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Controller;
+namespace OCA\ProPhoto\Controller;
 
-use OCA\FileMetadata\AppInfo\Application;
-use OCA\FileMetadata\BackgroundJob\CrawlUserJob;
-use OCA\FileMetadata\Service\LibraryService;
-use OCA\FileMetadata\Service\Favorites;
-use OCA\FileMetadata\Service\PhotosBridge;
-use OCA\FileMetadata\Service\Settings;
-use OCA\FileMetadata\Service\Store;
+use OCA\ProPhoto\AppInfo\Application;
+use OCA\ProPhoto\BackgroundJob\CrawlUserJob;
+use OCA\ProPhoto\Service\LibraryService;
+use OCA\ProPhoto\Service\Favorites;
+use OCA\ProPhoto\Service\PhotosBridge;
+use OCA\ProPhoto\Service\Settings;
+use OCA\ProPhoto\Service\Store;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;

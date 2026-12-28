@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Metadata;
+namespace OCA\ProPhoto\Metadata;
 
 final class PhotoMetadata {
 	/**

@@ -1,5 +1,5 @@
 <template>
-	<NcAppSettingsDialog v-model:open="open" name="Metadata settings" show-navigation>
+	<NcAppSettingsDialog v-model:open="open" name="Pro Photo settings" show-navigation>
 		<NcAppSettingsSection id="folder" name="Photo folder">
 			<template #icon>
 				<NcIconSvgWrapper :path="mdiFolderOutline" />

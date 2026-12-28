@@ -1,1 +1,1 @@
-<div id="filemetadata"></div>
+<div id="prophoto"></div>

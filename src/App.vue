@@ -1,6 +1,6 @@
 <template>
-	<NcContent app-name="filemetadata">
-		<NcAppNavigation aria-label="Metadata">
+	<NcContent app-name="prophoto">
+		<NcAppNavigation aria-label="Pro Photo">
 			<template #list>
 				<NcAppNavigationItem name="People" href="#" :active="view.type === 'people' || view.type === 'person'">
 					<template #icon>

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Command;
+namespace OCA\ProPhoto\Command;
 
-use OCA\FileMetadata\Service\Favorites;
-use OCA\FileMetadata\Service\PhotosBridge;
-use OCA\FileMetadata\Service\Settings;
-use OCA\FileMetadata\Service\SyncService;
+use OCA\ProPhoto\Service\Favorites;
+use OCA\ProPhoto\Service\PhotosBridge;
+use OCA\ProPhoto\Service\Settings;
+use OCA\ProPhoto\Service\SyncService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -24,7 +24,7 @@ class Sync extends Command {
 	}
 
 	protected function configure(): void {
-		$this->setName('filemetadata:sync')
+		$this->setName('prophoto:sync')
 			->setDescription('Sync digiKam metadata now instead of in the background')
 			->addArgument('user', InputArgument::OPTIONAL, 'Only sync the folder of this user');
 	}

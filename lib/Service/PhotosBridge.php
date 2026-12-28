@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\FileMetadata\Service;
+namespace OCA\ProPhoto\Service;
 
-use OCA\FileMetadata\AppInfo\Application;
+use OCA\ProPhoto\AppInfo\Application;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Files\Config\IUserMountCache;
 use OCP\IAppConfig;
@@ -155,7 +155,7 @@ class PhotosBridge {
 			$this->recognize->removeFaces(array_column($rows, 'detection'));
 			foreach (array_chunk(array_column($rows, 'id'), 500) as $chunk) {
 				$query = $this->db->getQueryBuilder();
-				$query->delete('filemetadata_photos')
+				$query->delete('prophoto_photos')
 					->where($query->expr()->in('id', $query->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
 					->executeStatement();
 			}
@@ -167,7 +167,7 @@ class PhotosBridge {
 
 	private function insertRow(string $userId, array $face, int $detection, int $cluster): void {
 		$query = $this->db->getQueryBuilder();
-		$query->insert('filemetadata_photos')->values([
+		$query->insert('prophoto_photos')->values([
 			'user_id' => $query->createNamedParameter($userId),
 			'file_id' => $query->createNamedParameter($face['fileId'], IQueryBuilder::PARAM_INT),
 			'face_key' => $query->createNamedParameter(self::key($face)),
@@ -180,7 +180,7 @@ class PhotosBridge {
 	/** @return list<array{id: int, user: string, file: int, key: string, name: string, detection: int, cluster: int}> */
 	private function rows(): array {
 		$query = $this->db->getQueryBuilder();
-		$result = $query->select('*')->from('filemetadata_photos')->executeQuery();
+		$result = $query->select('*')->from('prophoto_photos')->executeQuery();
 		$rows = [];
 		while ($row = $result->fetch()) {
 			$rows[] = [
