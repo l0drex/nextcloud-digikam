@@ -1,6 +1,7 @@
 # digiKam Sync for Nextcloud
 
-Syncs tags, labels and named faces between [digiKam](https://www.digikam.org) and Nextcloud.
+Shows the tags, labels and named faces from [digiKam](https://www.digikam.org) in Nextcloud. The sync goes one way: digiKam
+decides, and the app never changes your photos.
 
 The app only uses the metadata inside the photos. It does not need the digiKam database and does not run any face
 recognition. Other apps are optional: with Recognize, people also appear in the Photos app.
@@ -32,7 +33,6 @@ To run it right away, use `php occ digikamsync:sync`.
 ### Group folders
 
 One member chooses the folder. All other members see its people and labels without any setup, limited to the files they can access.
-Members with write access can also change names and labels, if the member who chose the folder allows writing.
 
 ### Photos app
 
@@ -42,8 +42,7 @@ in Recognize has to stay **off** (`occ config:app:get recognize faces.enabled` m
 The member who chose the folder turns on **Show people in the Photos app** in the settings. Everyone who can access the
 photos then sees the people there. New members can take up to an hour, and need to have logged in once.
 
-With writing turned on, renaming a person or moving a face to another person in Photos also changes the photos. Removing a
-face or a person in Photos has no lasting effect, use this app or digiKam for that.
+Changes made to people in Photos are undone within a few minutes. Change them in digiKam instead.
 
 This uses the internal tables of Recognize, because it has no interface for adding faces. It was tested with Recognize
 13.2. People with only digits as their name cannot be shown. If you turn on face recognition in Recognize, this app removes
@@ -55,30 +54,15 @@ Memories only shows people while face recognition is on, so it cannot show them 
 
 In the metadata settings, let digiKam write tags, labels and face tags **to the files**, not only to sidecars.
 
-To get changes from Nextcloud, digiKam also has to read files again after they changed: enable rescanning of modified
-files in the metadata settings. To also get removed tags and faces, enable cleaning up the metadata in the database when
-rescanning.
-
-## Two-way sync
-
-Writing to photos is **off** by default. digiKam then decides, and Nextcloud only shows its data.
-
-When it is on, changes on both sides are merged. If a name, rating or label was changed in this app, that
-change wins. The first
-sync only adds tags and never removes any. Before a photo is replaced, the app checks that only metadata changed, and
-afterwards that it was written completely. Keep a backup anyway.
-
 ## Good to know
 
 - Nextcloud tags are shared by the whole server. Other users can see the **names** of your tags, even if they cannot access
   the photos. People and labels are only visible to users who can access the photos.
 - A tag counts as a person if it has the same name as a face on one of the photos.
-- Only JPEG files are written. RAW, PNG, WebP and other files are read, from the file itself or from a sidecar named
-  `photo.arw.xmp`.
-- Deleting a tag from Nextcloud entirely does not remove it from photos, it comes back with the next sync. Remove it from
-  the photos instead, or delete it in digiKam.
+- Besides JPEG, the app reads RAW, PNG, WebP and other files, from the file itself or from a sidecar named `photo.arw.xmp`.
+- Tags that you add to photos in Nextcloud stay there, but do not reach digiKam. Tags that come from digiKam and are
+  removed in Nextcloud come back when the photo changes.
 - Nextcloud limits tag names to 64 bytes. Longer paths get a shortened name, the photo keeps the full path.
-- New faces cannot be drawn in Nextcloud, only renamed and removed.
 - Files changed directly on an external storage are found once Nextcloud has scanned them (`occ files:scan`).
 
 ## Tests
