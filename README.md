@@ -7,9 +7,11 @@ recognition, and does not depend on the Recognize or Memories apps.
 
 | In digiKam | In Nextcloud |
 | --- | --- |
-| Tags, e.g. `Places/Cologne` | Tag with the same path, usable in Files and other apps |
-| Rating, color label, pick label | Tags such as `digiKam/Rating/4`, `digiKam/Color/Red`, `digiKam/Pick/Accepted` |
-| Confirmed faces | People page of this app, plus the person's tag |
+| Your own tags, e.g. `Places/Cologne` | Tag with the same path, usable in Files and other apps |
+| Rating, color label, pick label | Sections in this app |
+| Confirmed faces and the tags digiKam creates for them | People section in this app |
+
+Tags that digiKam only uses internally are ignored.
 
 ## Install
 
@@ -29,8 +31,8 @@ To run it right away, use `php occ digikamsync:sync`.
 
 ### Group folders
 
-One member chooses the folder. All other members see its people without any setup, limited to the files they can access.
-Members with write access can also change names, if the member who chose the folder allows writing.
+One member chooses the folder. All other members see its people and labels without any setup, limited to the files they can access.
+Members with write access can also change names and labels, if the member who chose the folder allows writing.
 
 ### digiKam
 
@@ -44,14 +46,16 @@ rescanning.
 
 Writing to photos is **off** by default. digiKam then decides, and Nextcloud only shows its data.
 
-When it is on, changes on both sides are merged. If a rating or label was changed on both sides, digiKam wins. The first
+When it is on, changes on both sides are merged. If a name, rating or label was changed in this app, that
+change wins. The first
 sync only adds tags and never removes any. Before a photo is replaced, the app checks that only metadata changed, and
 afterwards that it was written completely. Keep a backup anyway.
 
 ## Good to know
 
-- Nextcloud tags are shared by the whole server. Other users can see tag **names**, including names of people, even if
-  they cannot access the photos.
+- Nextcloud tags are shared by the whole server. Other users can see the **names** of your tags, even if they cannot access
+  the photos. People and labels are only visible to users who can access the photos.
+- A tag counts as a person if it has the same name as a face on one of the photos.
 - Only JPEG files are written. RAW, PNG, WebP and other files are read, from the file itself or from a sidecar named
   `photo.arw.xmp`.
 - Deleting a tag from Nextcloud entirely does not remove it from photos, it comes back with the next sync. Remove it from
