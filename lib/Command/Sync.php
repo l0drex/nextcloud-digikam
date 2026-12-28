@@ -25,7 +25,7 @@ class Sync extends Command {
 
 	protected function configure(): void {
 		$this->setName('filemetadata:sync')
-			->setDescription('Sync digiKam metadata now instead of in the background')
+			->setDescription('Read the metadata of new and changed files now instead of in the background')
 			->addArgument('user', InputArgument::OPTIONAL, 'Only sync the folder of this user');
 	}
 

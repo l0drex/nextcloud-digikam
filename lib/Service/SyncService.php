@@ -30,7 +30,8 @@ class SyncService {
 		private Settings $settings,
 		private TagStore $tags,
 		private Store $store,
-		private MetadataReader $photos,
+		private DetailsStore $details,
+		private MetadataReader $reader,
 		private LoggerInterface $logger,
 		private ILockingProvider $locks,
 	) {
@@ -59,8 +60,11 @@ class SyncService {
 		$known = $this->store->etags();
 		$changed = [];
 		$found = false;
-		foreach (['image', 'video'] as $type) {
+		foreach (MetadataReader::TYPES as $type) {
 			foreach ($folder->searchByMime($type) as $node) {
+				if (!$node instanceof File || !MetadataReader::isSupported($node)) {
+					continue;
+				}
 				$found = true;
 				$id = $node->getId();
 				if (!isset($known[$id]) || $known[$id]['etag'] !== $node->getEtag()) {
@@ -73,12 +77,25 @@ class SyncService {
 		if ($found) {
 			foreach ($known as $id => $row) {
 				if ($row['user'] === $userId) {
-					$this->store->forgetFile($userId, $id);
+					$this->forgetFile($userId, $id);
 				}
 			}
 		}
 		$this->store->enqueueAll($userId, $changed);
 		return count($changed);
+	}
+
+	private function forgetFile(string $userId, int $fileId): void {
+		if ($this->store->forgetFile($userId, $fileId)) {
+			$this->details->forget($fileId);
+		}
+	}
+
+	/** Forgets everything that was synced with the settings of this user */
+	public function forgetUser(string $userId): void {
+		foreach ($this->store->forgetUser($userId) as $fileId) {
+			$this->details->forget($fileId);
+		}
 	}
 
 	/**
@@ -136,7 +153,7 @@ class SyncService {
 				'file' => $fileId, 'message' => $error, 'exception' => $e, 'app' => 'filemetadata',
 			]);
 			$state = $this->store->state($fileId);
-			$this->store->saveState($userId, $fileId, $state['etag'] ?? '', $state['base'] ?? [], $error);
+			$this->store->saveState($userId, $fileId, $state['etag'] ?? '', $state['base'] ?? [], $state['details'] ?? false, $error);
 			$this->store->requeue($userId, $fileId, true, $attempts + 1);
 			return $error;
 		}
@@ -145,8 +162,8 @@ class SyncService {
 	public function syncFile(string $userId, int $fileId, bool $force = false): void {
 		$user = $this->users->get($userId);
 		$file = $user === null ? null : $this->folder($userId)?->getFirstNodeById($fileId);
-		if ($user === null || !$file instanceof File || !MetadataReader::isSupported($file->getMimeType())) {
-			$this->store->forgetFile($userId, $fileId);
+		if ($user === null || !$file instanceof File || !MetadataReader::isSupported($file)) {
+			$this->forgetFile($userId, $fileId);
 			return;
 		}
 		$state = $this->store->state($fileId);
@@ -156,10 +173,10 @@ class SyncService {
 		$this->tags->refresh();
 
 		try {
-			$metadata = $this->photos->read($file);
+			$metadata = $this->reader->read($file);
 		} catch (UnsupportedException $e) {
 			// Nothing can be said about this file, so leave its tags alone
-			$this->store->saveState($userId, $fileId, $file->getEtag(), $state['base'] ?? [], $e->getMessage());
+			$this->store->saveState($userId, $fileId, $file->getEtag(), $state['base'] ?? [], $state['details'] ?? false, $e->getMessage());
 			return;
 		}
 
@@ -196,11 +213,14 @@ class SyncService {
 			// The app also shows nested tags, and those that the user may not create in Nextcloud
 			$newBase[$path] = isset($topLevel[$key]) ? $nowAssigned[$key] ?? 0 : 0;
 		}
-		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $people, $newBase, $assign, $unassign, $leftover): void {
+		$this->store->transaction(function () use ($userId, $fileId, $file, $state, $metadata, $people, $newBase, $assign, $unassign, $leftover): void {
 			$this->tags->change($fileId, $assign, [...$unassign, ...array_keys($leftover)]);
 			$this->store->replaceFaces($fileId, $people, $metadata->orientation);
 			$this->store->replaceLabels($fileId, $metadata->labels);
-			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, null);
+			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, $metadata->details !== [], null);
+			if ($metadata->details !== [] || ($state['details'] ?? false)) {
+				$this->details->save($file, $metadata->details);
+			}
 		});
 		// Up to version 0.6, nested tags were Nextcloud tags too
 		$nested = array_filter($unassign, static fn (int $id): bool => $isNested($assigned[$id]));
@@ -250,7 +270,7 @@ class SyncService {
 		return [$result, array_values(array_unique($assign)), $unassign];
 	}
 
-	/** @return array<string, string> the tags of a photo without its people */
+	/** @return array<string, string> the tags of a file without its people */
 	private function customTags(Metadata $metadata): array {
 		return array_diff_key(Merger::key($metadata->tags), $this->personTags());
 	}

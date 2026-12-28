@@ -33,7 +33,7 @@ class FileListener implements IEventListener {
 				return;
 			}
 			$force = false;
-			if (str_ends_with(strtolower($node->getName()), '.xmp')) {
+			if (MetadataReader::isSidecar($node)) {
 				$parent = $node->getParent();
 				$name = substr($node->getName(), 0, -4);
 				if (!$parent->nodeExists($name)) {
@@ -42,7 +42,7 @@ class FileListener implements IEventListener {
 				$node = $parent->get($name);
 				$force = true;
 			}
-			if (!$node instanceof File || !MetadataReader::isSupported($node->getMimeType())) {
+			if (!$node instanceof File || !MetadataReader::isSupported($node)) {
 				return;
 			}
 			$state = $this->store->state($node->getId());
