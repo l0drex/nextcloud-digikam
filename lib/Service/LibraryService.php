@@ -11,7 +11,7 @@ use OCP\ICache;
 use OCP\ICacheFactory;
 
 /**
- * The people and labels a user can see. They are stored once per file, so in a
+ * The people, tags and labels a user can see. They are stored once per file, so in a
  * group folder every member sees them. What a user sees depends only on the
  * files they can access.
  */
@@ -78,7 +78,17 @@ class LibraryService {
 		return $ids;
 	}
 
-	/** @return array{fileId: int, name: string, labels: object, faces: list<array>}|null */
+	/** @return list<array{path: string, count: int}> digiKam's tags, parents before their children */
+	public function tags(string $userId): array {
+		return $this->visibleTags($userId)->counts();
+	}
+
+	/** @return list<int> file ids of the tag and all tags below it, newest first */
+	public function photosWithTag(string $userId, string $path): array {
+		return $this->visibleTags($userId)->files($path);
+	}
+
+	/** @return array{fileId: int, name: string, tags: list<string>, labels: object, faces: list<array>}|null */
 	public function photo(string $userId, int $fileId): ?array {
 		$file = $this->file($userId, $fileId);
 		if ($file === null) {
@@ -87,6 +97,7 @@ class LibraryService {
 		return [
 			'fileId' => $fileId,
 			'name' => $file->getName(),
+			'tags' => array_map('strval', array_keys($this->store->state($fileId)['base'] ?? [])),
 			'labels' => (object)($this->store->labels($fileId)[$fileId] ?? []),
 			'faces' => array_map($this->present(...), $this->store->faces($fileId)),
 		];
@@ -95,6 +106,11 @@ class LibraryService {
 	private function file(string $userId, int $fileId): ?File {
 		$node = $this->root->getUserFolder($userId)->getFirstNodeById($fileId);
 		return $node instanceof File ? $node : null;
+	}
+
+	private function visibleTags(string $userId): TagTree {
+		$tags = $this->store->tags();
+		return new TagTree($tags === [] ? [] : array_intersect_key($tags, $this->visibleFiles($userId)));
 	}
 
 	/** @return array<int, array<string, int>> file id => label kind => value */
@@ -123,7 +139,7 @@ class LibraryService {
 	 * Searching goes through Nextcloud's own access rules, including the
 	 * advanced permissions of group folders.
 	 *
-	 * @return array<int, true> files with faces or labels that the user can access
+	 * @return array<int, true> files with faces, labels or tags that the user can access
 	 */
 	private function visibleFiles(string $userId): array {
 		$fileIds = $this->store->indexedFiles();

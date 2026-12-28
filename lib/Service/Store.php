@@ -120,7 +120,7 @@ class Store {
 
 	// ---- state
 
-	/** @return array{user: string, etag: string, base: array<string, int>}|null base: path => tag id */
+	/** @return array{user: string, etag: string, base: array<string, int>}|null base: path => tag id, 0 without a Nextcloud tag */
 	public function state(int $fileId): ?array {
 		$query = $this->db->getQueryBuilder();
 		$query->select('user_id', 'etag', 'base')->from('digikamsync_state')
@@ -131,6 +131,20 @@ class Store {
 			'etag' => (string)$row['etag'],
 			'base' => json_decode($row['base'], true, 512, JSON_THROW_ON_ERROR),
 		];
+	}
+
+	/** @return array<int, list<string>> file id => paths of its digiKam tags, without people */
+	public function tags(): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('file_id', 'base')->from('digikamsync_state');
+		$result = [];
+		foreach ($this->rows($query) as $row) {
+			$tags = array_keys(json_decode($row['base'], true, 512, JSON_THROW_ON_ERROR));
+			if ($tags !== []) {
+				$result[(int)$row['file_id']] = array_map('strval', $tags);
+			}
+		}
+		return $result;
 	}
 
 	/** @param array<string, int> $base */
@@ -235,9 +249,9 @@ class Store {
 		];
 	}
 
-	/** @return list<int> files with at least one face or label */
+	/** @return list<int> files with at least one face, label or tag */
 	public function indexedFiles(): array {
-		$ids = [];
+		$ids = array_fill_keys(array_keys($this->tags()), true);
 		foreach (['digikamsync_faces', 'digikamsync_labels'] as $table) {
 			$query = $this->db->getQueryBuilder();
 			$query->selectDistinct('file_id')->from($table);

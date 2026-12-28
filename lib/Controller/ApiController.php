@@ -107,6 +107,18 @@ class ApiController extends Controller {
 	}
 
 	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/tags')]
+	public function tags(): JSONResponse {
+		return new JSONResponse($this->library->tags($this->userId));
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/tags/photos')]
+	public function photosWithTag(string $path): JSONResponse {
+		return new JSONResponse($this->library->photosWithTag($this->userId, $path));
+	}
+
+	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/photos/{fileId}', requirements: ['fileId' => '\d+'])]
 	public function photo(int $fileId): JSONResponse {
 		$photo = $this->library->photo($this->userId, $fileId);
