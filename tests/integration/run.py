@@ -199,6 +199,17 @@ check('unknown people are ordinary tags at first', 'People/' + EMIL in app_tags(
 put(ALICE, 'e.jpg', jpeg(XMP.replace('Alice', EMIL)))
 sync()
 check('later they move to the people', 'People/' + EMIL not in app_tags() and tagged_id in api(READER, 'GET', '/people/photos?name=' + EMIL)[1], app_tags())
+# ---- all images
+for path in ('Trip', 'Trip/Day 10', 'Trip/Day 2'):
+    request(BOB, 'MKCOL', dav(BOB, urllib.request.quote(path)))
+SUB = {n: put(BOB, urllib.request.quote(n), SCAN)[1] for n in ('Trip/Day 10/x.jpg', 'Trip/Day 2/p10.jpg', 'Trip/Day 2/p9.jpg')}
+put(BOB, 'Trip/notes.txt', b'no image')
+sync()
+folders = {f['path']: f['photos'] for f in api(READER, 'GET', '/images')[1]}
+check('images are grouped by the folder they are in', folders.get(FOLDER + '/Trip/Day 2') == [SUB['Trip/Day 2/p9.jpg'], SUB['Trip/Day 2/p10.jpg']] and file_id in folders[FOLDER], folders)
+check('folders are sorted, those without images are left out', list(folders) == [FOLDER, FOLDER + '/Trip/Day 2', FOLDER + '/Trip/Day 10'], list(folders))
+check('outsiders see no images', api(EVE, 'GET', '/images')[1] == [])
+
 # ---- background jobs and page
 put(BOB, 'c.jpg', jpeg(XMP.replace('Alice', 'Frida')))
 for job in ('CrawlJob', 'ProcessQueueJob'):
