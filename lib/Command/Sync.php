@@ -37,13 +37,16 @@ class Sync extends Command {
 			}
 			$output->writeln($userId . ': ' . $this->sync->crawl($userId) . ' new or changed files');
 			$done = 0;
-			$this->sync->processQueue(PHP_INT_MAX - time(), $userId, function (int $fileId, ?string $error) use ($output, &$done, &$failed): void {
+			$progress = function (int $fileId, ?string $error) use ($output, &$done, &$failed): void {
 				$done++;
 				if ($error !== null) {
 					$failed++;
 					$output->writeln("<error>File $fileId: $error</error>");
 				}
-			});
+			};
+			$this->sync->processQueue(PHP_INT_MAX - time(), $userId, $progress);
+			// Files that the first pass queued again
+			$this->sync->processQueue(PHP_INT_MAX - time(), $userId, $progress);
 			$output->writeln("$userId: $done files processed");
 		}
 		return $failed === 0 ? self::SUCCESS : self::FAILURE;

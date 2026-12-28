@@ -164,7 +164,12 @@ class SyncService {
 			}
 		}
 		$inFile = $this->customTags($metadata);
-		$assigned = array_filter($this->tags->assigned($fileId, $user), static fn (string $path): bool => !$isPerson($path));
+		$assigned = $this->tags->assigned($fileId, $user);
+		$leftover = $this->tagsOfVersion1($assigned, $state['base'] ?? [], $inFile);
+		$assigned = array_filter(
+			array_diff_key($assigned, $leftover),
+			static fn (string $path): bool => !$isPerson($path),
+		);
 		$inCloud = Merger::key(array_values($assigned));
 		$target = Merger::merge($base, $inFile, $inCloud, $twoWay);
 
@@ -207,12 +212,30 @@ class SyncService {
 				$newBase[$path] = $this->baseId($state['base'] ?? [], (string)$key);
 			}
 		}
-		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $people, $newBase, $error, $assign, $unassign): void {
-			$this->tags->change($fileId, $assign, $unassign);
+		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $people, $newBase, $error, $assign, $unassign, $leftover): void {
+			$this->tags->change($fileId, $assign, [...$unassign, ...array_keys($leftover)]);
 			$this->store->replaceFaces($fileId, $people, $metadata->orientation);
 			$this->store->replaceLabels($fileId, $metadata->labels);
 			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, $error);
 		});
+		$this->tags->deleteUnused(array_keys($leftover));
+	}
+
+	/**
+	 * Version 0.1 also created Nextcloud tags for people and labels. Person tags
+	 * that a user assigned are left alone.
+	 *
+	 * @param array<int, string> $assigned tag id => path
+	 * @param array<string, int> $base path => tag id
+	 * @param array<string, string> $inFile
+	 * @return array<int, string> those of the assigned tags that have to go
+	 */
+	private function tagsOfVersion1(array $assigned, array $base, array $inFile): array {
+		return array_filter($assigned, function (string $path, int $id) use ($base, $inFile): bool {
+			$key = mb_strtolower($path);
+			return (isset($this->personTags()[$key]) && in_array($id, $base, true))
+				|| (!isset($inFile[$key]) && preg_match('#^digikam/(rating/[1-5]|color/[a-z]+|pick/[a-z]+)$#', $key));
+		}, ARRAY_FILTER_USE_BOTH);
 	}
 
 	/**

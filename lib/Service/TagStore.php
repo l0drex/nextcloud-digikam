@@ -111,6 +111,16 @@ class TagStore {
 		return $id === null ? [] : array_map('intval', $this->mapper->getObjectIdsForTags((string)$id, 'files'));
 	}
 
+	/** @param list<int> $tagIds */
+	public function deleteUnused(array $tagIds): void {
+		foreach ($tagIds as $id) {
+			if ($this->mapper->getObjectIdsForTags((string)$id, 'files', 1) === []) {
+				$this->manager->deleteTags((string)$id);
+				$this->refresh();
+			}
+		}
+	}
+
 	private function usable(ISystemTag $tag, IUser $user): bool {
 		return $tag->isUserVisible() && $this->manager->canUserAssignTag($tag, $user);
 	}
