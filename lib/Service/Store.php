@@ -171,6 +171,21 @@ class Store {
 		return $result;
 	}
 
+	/**
+	 * @param list<string> $userIds
+	 * @return array<int, true> file ids with faces that are synced with the settings of these users
+	 */
+	public function filesOf(array $userIds): array {
+		if ($userIds === []) {
+			return [];
+		}
+		$query = $this->db->getQueryBuilder();
+		$query->selectDistinct('s.file_id')->from('digikamsync_state', 's')
+			->innerJoin('s', 'digikamsync_faces', 'f', $query->expr()->eq('s.file_id', 'f.file_id'))
+			->where($query->expr()->in('s.user_id', $query->createNamedParameter($userIds, IQueryBuilder::PARAM_STR_ARRAY)));
+		return array_fill_keys(array_map('intval', array_column($this->rows($query), 'file_id')), true);
+	}
+
 	/** Forget what was synced. The next sync then only adds and never removes tags. */
 	public function resetState(string $userId): void {
 		$query = $this->db->getQueryBuilder();

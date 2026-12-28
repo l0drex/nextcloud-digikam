@@ -22,9 +22,20 @@ class Settings {
 		return $this->config->getValueBool($userId, Application::APP_ID, 'write_back');
 	}
 
-	public function save(string $userId, string $folder, bool $writeBack): void {
+	/** Show the people of this user's folder in the Photos app, for everyone who can access it */
+	public function photosApp(string $userId): bool {
+		return $this->config->getValueBool($userId, Application::APP_ID, 'photos_app');
+	}
+
+	/** @return list<string> */
+	public function usersWithPhotosApp(): array {
+		return array_values(array_filter($this->users(), $this->photosApp(...)));
+	}
+
+	public function save(string $userId, string $folder, bool $writeBack, bool $photosApp): void {
 		$this->config->setValueString($userId, Application::APP_ID, 'folder', $folder);
 		$this->config->setValueBool($userId, Application::APP_ID, 'write_back', $writeBack);
+		$this->config->setValueBool($userId, Application::APP_ID, 'photos_app', $photosApp);
 	}
 
 	/** @return list<string> users that have chosen a folder */

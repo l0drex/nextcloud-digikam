@@ -143,6 +143,12 @@ class LibraryService {
 		return false;
 	}
 
+	/** "/" and "|" separate the levels of a tag inside the photo */
+	public static function isValidName(string $name): bool {
+		return trim($name) !== '' && mb_check_encoding($name, 'UTF-8') && mb_strlen($name) <= 200
+			&& !preg_match('#[/|\x00-\x1F]#u', $name);
+	}
+
 	private function queue(int $fileId): void {
 		$state = $this->store->state($fileId);
 		if ($state !== null) {
@@ -171,7 +177,7 @@ class LibraryService {
 	}
 
 	/** @return list<array> */
-	private function visibleFaces(string $userId): array {
+	public function visibleFaces(string $userId): array {
 		$rows = $this->store->faces();
 		if ($rows === []) {
 			return [];
