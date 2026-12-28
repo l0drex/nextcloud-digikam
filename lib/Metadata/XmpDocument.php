@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace OCA\FileMetadata\Metadata;
 
 /**
- * Reads the parts of an XMP packet that digiKam uses for tags, labels and faces.
+ * Reads the parts of an XMP packet with tags, labels, faces and general
+ * details. Where programs differ, it reads them the way digiKam does.
  */
 final class XmpDocument {
 	private const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
@@ -15,6 +16,8 @@ final class XmpDocument {
 	private const MEDIAPRO = 'http://ns.iview-multimedia.com/mediapro/1.0/';
 	private const DC = 'http://purl.org/dc/elements/1.1/';
 	private const XMP = 'http://ns.adobe.com/xap/1.0/';
+	private const PDF = 'http://ns.adobe.com/pdf/1.3/';
+	private const PHOTOSHOP = 'http://ns.adobe.com/photoshop/1.0/';
 	private const MWG = 'http://www.metadataworkinggroup.com/schemas/regions/';
 	private const AREA = 'http://ns.adobe.com/xmp/sType/Area#';
 	private const DIM = 'http://ns.adobe.com/xap/1.0/sType/Dimensions#';
@@ -42,18 +45,7 @@ final class XmpDocument {
 		if ($packet === '') {
 			$packet = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="' . self::RDF . '"/></x:xmpmeta>';
 		}
-		if (stripos($packet, '<!DOCTYPE') !== false) {
-			throw new UnsupportedException('XMP packet contains a document type definition');
-		}
-		$dom = new \DOMDocument();
-		$previous = libxml_use_internal_errors(true);
-		try {
-			$loaded = $dom->loadXML($packet, LIBXML_NONET);
-		} finally {
-			libxml_clear_errors();
-			libxml_use_internal_errors($previous);
-		}
-		$rdf = $loaded ? $dom->getElementsByTagNameNS(self::RDF, 'RDF')->item(0) : null;
+		$rdf = Xml::parse($packet)?->getElementsByTagNameNS(self::RDF, 'RDF')->item(0);
 		if (!$rdf instanceof \DOMElement) {
 			throw new UnsupportedException('XMP packet is damaged');
 		}
@@ -61,7 +53,7 @@ final class XmpDocument {
 	}
 
 	public function read(int $orientation = 1): Metadata {
-		return new Metadata($this->tags(), $this->labels(), $this->faces(), $orientation);
+		return new Metadata($this->tags(), $this->labels(), $this->faces(), $orientation, $this->details());
 	}
 
 	public static function leaf(string $path): string {
@@ -76,30 +68,32 @@ final class XmpDocument {
 		foreach (self::TAG_LISTS as [$ns, $name, $separator]) {
 			$list = $this->getList($ns, $name);
 			if ($list !== []) {
-				return $this->cleanTags(array_map(
+				return Metadata::cleanTags(array_map(
 					static fn (string $tag): string => $separator === '/' ? $tag : str_replace($separator, '/', $tag),
 					$list,
 				));
 			}
 		}
-		return $this->cleanTags($this->getList(self::DC, 'subject'));
+		$keywords = $this->getList(self::DC, 'subject');
+		return Metadata::cleanTags($keywords !== [] ? $keywords : Metadata::splitKeywords((string)$this->getValue(self::PDF, 'Keywords')));
 	}
 
-	/**
-	 * @param list<string> $tags
-	 * @return list<string>
-	 */
-	private function cleanTags(array $tags): array {
-		$result = [];
-		foreach ($tags as $tag) {
-			$tag = trim($tag, "/ \t\r\n");
-			// digiKam's own bookkeeping, e.g. "scanned for faces"
-			if ($tag === '' || preg_match('/^_?_?digikam_(internal|root)/i', $tag)) {
-				continue;
-			}
-			$result[mb_strtolower($tag)] ??= $tag;
-		}
-		return array_values($result);
+	// ---- details
+
+	/** @return array<string, string|list<string>> */
+	private function details(): array {
+		return Metadata::cleanDetails([
+			'title' => $this->getText(self::DC, 'title'),
+			'description' => $this->getText(self::DC, 'description'),
+			'creators' => $this->getList(self::DC, 'creator'),
+			'copyright' => $this->getText(self::DC, 'rights'),
+			'created' => $this->getValue(self::PHOTOSHOP, 'DateCreated') ?? $this->getValue(self::XMP, 'CreateDate'),
+		]);
+	}
+
+	/** A text that may be translated. The first one is the default. */
+	private function getText(string $ns, string $name): ?string {
+		return $this->getList($ns, $name)[0] ?? $this->getValue($ns, $name);
 	}
 
 	// ---- labels
