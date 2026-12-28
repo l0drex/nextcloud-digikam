@@ -140,6 +140,10 @@ check('other members see them without any setup', seen[1] == ['Alice', 'Bob'], s
 check('read-only members see them', seen[2] == ['Alice', 'Bob'], seen)
 for user in (ALICE, READER):
     check('labels are shown in the app', api(user, 'GET', '/labels')[1] == {'rating': {'4': 1}, 'color': {'2': 1}, 'pick': {'3': 1}}, api(user, 'GET', '/labels'))
+counts = {t['path']: t['count'] for t in api(READER, 'GET', '/tags')[1]}
+check('nested tags are shown in the app, without people', counts.get('Places') == 1 and counts.get('Places/Köln') == 1 and long_tag in counts and not any(p.startswith('People') for p in counts), counts)
+check('a tag includes the photos of tags below it', all(api(READER, 'GET', '/tags/photos?path=' + urllib.request.quote(p))[1] == [file_id] for p in ('Places', 'Places/Köln')))
+check('outsiders see no tags', api(EVE, 'GET', '/tags')[1] == [] and api(EVE, 'GET', '/tags/photos?path=Places')[1] == [])
 check('photos by label', api(BOB, 'GET', '/labels/rating/4')[1] == [file_id])
 check('outsiders see no labels', api(EVE, 'GET', '/labels')[1] == {'rating': {}, 'color': {}, 'pick': {}} and api(EVE, 'GET', '/labels/rating/4')[1] == [])
 check('outsiders see nothing', seen[3] == [], seen)
