@@ -1,4 +1,18 @@
-#digikamsync { padding: 16px 16px 48px 52px; }
+#digikamsync { padding: 16px 24px 48px; }
+#dks-nav { display: flex; flex-direction: column; flex: 0 0 300px; height: 100%; padding: 8px; background: var(--color-main-background-blur); backdrop-filter: var(--filter-background-blur); }
+.dks-nav-list { flex: 1; overflow-y: auto; }
+#dks-nav h2 { margin: 12px 0 4px; padding-inline: 12px; font-size: 1em; }
+#dks-nav a { display: flex; justify-content: space-between; min-height: var(--default-clickable-area); align-items: center; padding-inline: 12px; border-radius: var(--border-radius-element); }
+#dks-nav a:hover, #dks-nav a:focus-visible { background: var(--color-background-hover); }
+#dks-nav a[aria-current] { background: var(--color-primary-element); color: var(--color-primary-element-text); }
+#dks-nav > button { margin: 8px 0 0; text-align: start; }
+.dks-toggle { display: none; }
+@media (width < 1024px) {
+	#dks-nav { position: fixed; z-index: 1001; inset-block: var(--header-height, 50px) 0; inset-inline-start: 0; width: 300px; height: auto; background: var(--color-main-background); box-shadow: 0 0 8px var(--color-box-shadow); }
+	#dks-nav:not(.dks-open) { display: none; }
+	#digikamsync .dks-toggle { display: block; margin: 0 0 8px; }
+	.dks-open + #app-content .dks-toggle { margin-inline-start: 292px; }
+}
 .dks-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dks-row h2, .dks-row h3 { margin: 0; margin-inline-end: auto; overflow-wrap: anywhere; }
 .dks-hint { color: var(--color-text-maxcontrast); max-width: 70ch; margin-block: 8px; }
@@ -20,6 +34,5 @@
 .dks-box > span { position: absolute; top: 100%; inset-inline-start: 0; padding: 0 4px; background: rgb(0 0 0 / 70%); color: #fff; white-space: nowrap; opacity: 0; }
 .dks-box:hover > span { opacity: 1; }
 .dks-settings { display: grid; gap: 8px; max-width: 600px; margin-top: 16px; }
-#digikamsync section { margin-top: 24px; }
 .dks-swatch { display: inline-block; width: 1em; height: 1em; margin-inline-end: 6px; border: 1px solid var(--color-border-maxcontrast); border-radius: 50%; vertical-align: -2px; }
 .dks-labels { gap: 16px; margin-block: 8px; }

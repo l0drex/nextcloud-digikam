@@ -73,7 +73,10 @@
 	}
 
 	function show(...children) {
-		root().replaceChildren(...children)
+		root().replaceChildren(
+			el('button', { className: 'dks-toggle', 'aria-controls': 'dks-nav', 'aria-expanded': 'false', onclick: () => toggleSidebar() }, 'Menu'),
+			...children,
+		)
 	}
 
 	function message(text, isError = false) {
@@ -88,39 +91,62 @@
 				el('img', { src: preview(id, 512), alt: '', loading: 'lazy' })))))
 	}
 
-	function labelSection(kind, counts) {
+	// ---- sidebar
+
+	function navEntry(hash, count, ...label) {
+		return el('li', {}, el('a', { href: '#' + hash }, el('span', {}, ...label), el('span', { className: 'dks-count' }, String(count))))
+	}
+
+	function navSection(kind, counts) {
 		const { title, values } = LABELS[kind]
 		// Best rating first
 		const used = Object.keys(counts).map(Number).sort((a, b) => kind === 'rating' ? b - a : a - b)
-		return used.length === 0 ? null : el('section', {}, el('h3', {}, title), el('ul', { className: 'dks-row' },
-			...used.map((value) => el('li', {}, el('a', { className: 'button', href: `#label/${kind}/${value}` },
-				kind === 'color' ? el('span', { className: 'dks-swatch', style: { background: COLORS[value] } }) : null,
-				`${values[value]} (${counts[value]})`)))))
+		return used.length === 0 ? [] : [el('h2', {}, title), el('ul', {}, ...used.map((value) => navEntry(`label/${kind}/${value}`, counts[value],
+			kind === 'color' ? el('span', { className: 'dks-swatch', style: { background: COLORS[value] } }) : null,
+			values[value])))]
 	}
 
-	async function overview() {
+	/** @returns {Promise<Array>} the people, which the start page shows too */
+	async function loadSidebar() {
 		const [people, labels] = await Promise.all([api('GET', '/people'), api('GET', '/labels')])
-		const header = el('div', { className: 'dks-row' }, el('h2', {}, 'digiKam'),
-			el('a', { className: 'button', href: '#settings' }, 'Settings'))
-		const sections = Object.keys(LABELS).map((kind) => labelSection(kind, labels[kind])).filter(Boolean)
-		if (people.length === 0 && sections.length === 0) {
-			show(header, message('Nothing here yet. Choose your photo folder in the settings, or ask the person who manages the shared folder to do so. New photos appear after the next background job.'))
-			return
+		document.getElementById('dks-nav').replaceChildren(
+			el('div', { className: 'dks-nav-list' },
+				el('ul', {}, navEntry('', people.length, 'People')),
+				...Object.keys(LABELS).flatMap((kind) => navSection(kind, labels[kind]))),
+			el('button', { onclick: settingsView }, 'Settings'),
+		)
+		return people
+	}
+
+	function markCurrent() {
+		const hash = location.hash.startsWith('#label/') ? location.hash : '#'
+		for (const link of document.querySelectorAll('#dks-nav a')) {
+			link.getAttribute('href') === hash ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current')
 		}
-		show(header, ...sections, ...(people.length === 0 ? [] : [el('section', {}, el('h3', {}, 'People'),
-			el('ul', { className: 'dks-grid' }, ...people.map((person) => el('li', {},
+	}
+
+	function toggleSidebar(open) {
+		document.getElementById('dks-nav').classList.toggle('dks-open', open)
+		document.querySelector('.dks-toggle')?.setAttribute('aria-expanded', document.getElementById('dks-nav').classList.contains('dks-open'))
+	}
+
+	// ---- pages
+
+	async function peopleView() {
+		const people = await loadSidebar()
+		show(el('h2', {}, 'People'), people.length === 0
+			? message('No people yet. Choose your photo folder in the settings, or ask the person who manages the shared folder to do so. New photos appear after the next background job.')
+			: el('ul', { className: 'dks-grid' }, ...people.map((person) => el('li', {},
 				el('a', { href: '#person/' + encodeURIComponent(person.name) },
 					faceCrop(person.cover),
 					el('strong', {}, displayName(person.name)),
-					el('span', {}, plural(person.count)))))))]))
+					el('span', {}, plural(person.count)))))))
 	}
 
 	async function labelView(kind, value) {
 		const ids = await api('GET', `/labels/${kind}/${value}`)
 		show(
-			el('div', { className: 'dks-row' },
-				el('a', { className: 'button', href: '#' }, 'Back'),
-				el('h2', {}, `${LABELS[kind].title}: ${LABELS[kind].values[value]}`)),
+			el('h2', {}, `${LABELS[kind].title}: ${LABELS[kind].values[value]}`),
 			photoGrid(ids),
 		)
 	}
@@ -214,20 +240,24 @@
 
 	async function route() {
 		const hash = location.hash.slice(1)
+		toggleSidebar(false)
 		try {
-			if (hash === 'settings') {
-				await settingsView()
-			} else if (hash.startsWith('person/')) {
+			// The start page loads the sidebar itself
+			if (hash !== '' && document.getElementById('dks-nav').childElementCount === 0) {
+				await loadSidebar()
+			}
+			if (hash.startsWith('person/')) {
 				await personView(decodeURIComponent(hash.slice(7)))
 			} else if (/^label\/(rating|color|pick)\/\d$/.test(hash)) {
 				const [, kind, value] = hash.split('/')
 				await labelView(kind, Number(value))
 			} else {
-				await overview()
+				await peopleView()
 			}
 		} catch (error) {
 			show(message(error.message, true))
 		}
+		markCurrent()
 	}
 
 	window.addEventListener('hashchange', route)
