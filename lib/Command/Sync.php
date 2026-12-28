@@ -31,8 +31,6 @@ class Sync extends Command {
 		$only = $input->getArgument('user');
 		$users = $only === null ? $this->settings->users() : [(string)$only];
 		$failed = 0;
-		// Edits made in Photos go into the queue first
-		$this->photos->run();
 		foreach ($users as $userId) {
 			if ($this->sync->folder($userId) === null) {
 				$output->writeln("<error>$userId: no folder chosen, or it is not available</error>");

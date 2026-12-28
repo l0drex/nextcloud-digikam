@@ -12,7 +12,7 @@ use OCP\IDBConnection;
 
 /**
  * Shows digiKam's people in the Photos app, for everyone who can access the
- * photos. Names changed there are treated like names changed in this app.
+ * photos. digiKam decides who is on a photo, so changes made there are undone.
  */
 class PhotosBridge {
 	private const OUTDATED = 'photos_outdated';
@@ -37,7 +37,7 @@ class PhotosBridge {
 		};
 	}
 
-	/** Have the next run() compare all faces. Without it, only edits in Photos are looked for. */
+	/** Have the next run() compare all faces. Without it, only changes made in Photos are looked for. */
 	public function markOutdated(): void {
 		$this->config->setValueBool(Application::APP_ID, self::OUTDATED, true);
 	}
@@ -53,7 +53,7 @@ class PhotosBridge {
 		}
 		$this->config->clearCache();
 		$outdated = $this->config->getValueBool(Application::APP_ID, self::OUTDATED);
-		if ($this->takeEdits($rows) || $outdated) {
+		if ($this->undoChanges($rows) || $outdated) {
 			$this->config->setValueBool(Application::APP_ID, self::OUTDATED, false);
 			$this->publish();
 		}
@@ -68,42 +68,25 @@ class PhotosBridge {
 	}
 
 	/**
-	 * Names that differ from what was published were changed in Photos. Those
-	 * faces are removed here and published again under the name that then counts.
+	 * Removes faces that were changed in Photos, so that they get published again.
 	 *
 	 * @param list<array> $rows
 	 * @return bool whether there was anything to do
 	 */
-	private function takeEdits(array $rows): bool {
+	private function undoChanges(array $rows): bool {
 		$faces = $this->recognize->faces();
-		$edited = [];
+		$changed = [];
 		foreach ($rows as $row) {
 			$now = $faces[$row['detection']] ?? null;
 			unset($faces[$row['detection']]);
-			if ($now !== null && $now['title'] === $row['name']) {
-				continue;
-			}
-			$edited[] = $row;
-			// Faces that were only taken off a person come back. Otherwise one click on
-			// "delete person" would remove the faces from all photos.
-			if ($now !== null && $now['title'] !== null && LibraryService::isValidName($now['title'])) {
-				$this->rename($row, $now['title']);
-				$edited[array_key_last($edited)]['newCluster'] = $now['cluster'];
+			if ($now === null || $now['title'] !== $row['name']) {
+				$changed[] = $row + ['newCluster' => $now['cluster'] ?? null];
 			}
 		}
-		$this->remove($edited);
+		$this->remove($changed);
 		// Copies that Recognize made for users who got access
 		$this->recognize->removeFaces(array_keys($faces));
-		return $edited !== [] || $faces !== [];
-	}
-
-	private function rename(array $row, string $name): void {
-		foreach ($this->library->photo($row['user'], $row['file'])['faces'] ?? [] as $face) {
-			if (self::key($face) === $row['key']) {
-				$this->library->changeFace($row['user'], $row['file'], $face['id'], $name);
-				return;
-			}
-		}
+		return $changed !== [] || $faces !== [];
 	}
 
 	private function publish(): void {

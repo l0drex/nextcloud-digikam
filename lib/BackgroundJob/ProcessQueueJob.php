@@ -23,8 +23,6 @@ class ProcessQueueJob extends TimedJob {
 	}
 
 	protected function run($argument): void {
-		// Edits made in Photos go into the queue first
-		$this->photos->run();
 		$changed = false;
 		$this->sync->processQueue(self::MAX_SECONDS, null, function () use (&$changed): void {
 			$changed = true;

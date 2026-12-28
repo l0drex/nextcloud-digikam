@@ -23,18 +23,12 @@ class TagStore {
 	private array $ids = [];
 	/** @var array<int, string> */
 	private array $paths = [];
-	/** Set while this app changes tags itself, so the listener ignores it */
-	private bool $busy = false;
 
 	public function __construct(
 		private ISystemTagManager $manager,
 		private ISystemTagObjectMapper $mapper,
 		private IDBConnection $db,
 	) {
-	}
-
-	public function isBusy(): bool {
-		return $this->busy;
 	}
 
 	/** Tags may have changed since the last file */
@@ -53,11 +47,6 @@ class TagStore {
 			}
 		}
 		return $result;
-	}
-
-	public function exists(int $tagId): bool {
-		$this->load();
-		return isset($this->tags[$tagId]);
 	}
 
 	/** @return int|null the tag's id, null if the user may not use or create it */
@@ -91,16 +80,11 @@ class TagStore {
 	 * @param list<int> $unassign
 	 */
 	public function change(int $fileId, array $assign, array $unassign): void {
-		$this->busy = true;
-		try {
-			if ($assign !== []) {
-				$this->mapper->assignTags((string)$fileId, 'files', array_map('strval', $assign));
-			}
-			if ($unassign !== []) {
-				$this->mapper->unassignTags((string)$fileId, 'files', array_map('strval', $unassign));
-			}
-		} finally {
-			$this->busy = false;
+		if ($assign !== []) {
+			$this->mapper->assignTags((string)$fileId, 'files', array_map('strval', $assign));
+		}
+		if ($unassign !== []) {
+			$this->mapper->unassignTags((string)$fileId, 'files', array_map('strval', $unassign));
 		}
 	}
 

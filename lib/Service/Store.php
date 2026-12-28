@@ -11,9 +11,6 @@ use OCP\IDBConnection;
 
 /** Sync state, queue and face index. */
 class Store {
-	public const RENAME = 1;
-	public const REMOVE = 2;
-
 	private const MAX_ATTEMPTS = 5;
 	private const BATCH = 50;
 
@@ -70,9 +67,9 @@ class Store {
 	}
 
 	/**
-	 * Takes files out of the queue. Changes made in Nextcloud come first and one
-	 * at a time, so that none is lost if the process dies. The others come in
-	 * batches, the hourly check would find them again.
+	 * Takes files out of the queue. Forced ones come one at a time,
+	 * so that none is lost if the process dies. The others come in batches, the
+	 * hourly check would find them again.
 	 *
 	 * @param int $maxId ignore files queued later, among them those that just failed
 	 * @return list<array{userId: string, fileId: int, forced: bool, attempts: int}>
@@ -186,16 +183,6 @@ class Store {
 		return array_fill_keys(array_map('intval', array_column($this->rows($query), 'file_id')), true);
 	}
 
-	/** Forget what was synced. The next sync then only adds and never removes tags. */
-	public function resetState(string $userId): void {
-		$query = $this->db->getQueryBuilder();
-		$query->update('digikamsync_state')
-			->set('etag', $query->createNamedParameter(''))
-			->set('base', $query->createNamedParameter('{}'))
-			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
-			->executeStatement();
-	}
-
 	/** Only if the file is synced with this user's settings, others may still have access */
 	public function forgetFile(string $userId, int $fileId): void {
 		if (($this->state($fileId)['user'] ?? null) !== $userId) {
@@ -263,7 +250,7 @@ class Store {
 
 	// ---- faces
 
-	/** @return list<array{id: int, fileId: int, face: Face, orientation: int, pending: int, newName: string}> */
+	/** @return list<array{id: int, fileId: int, face: Face, orientation: int}> */
 	public function faces(?int $fileId = null): array {
 		$query = $this->db->getQueryBuilder();
 		$query->select('*')->from('digikamsync_faces')->orderBy('id');
@@ -275,8 +262,6 @@ class Store {
 			'fileId' => (int)$row['file_id'],
 			'face' => new Face((string)$row['name'], (float)$row['x'], (float)$row['y'], (float)$row['w'], (float)$row['h']),
 			'orientation' => (int)$row['orientation'],
-			'pending' => (int)$row['pending'],
-			'newName' => (string)$row['new_name'],
 		], $this->rows($query));
 	}
 
@@ -312,58 +297,20 @@ class Store {
 		return Merger::key(array_column($this->rows($query), 'tag_path'));
 	}
 
-	public function setPending(int $faceId, int $pending, string $name = ''): void {
-		$query = $this->db->getQueryBuilder();
-		$query->update('digikamsync_faces')
-			->set('pending', $query->createNamedParameter($pending, IQueryBuilder::PARAM_INT))
-			->set('new_name', $query->createNamedParameter($name))
-			->where($query->expr()->eq('id', $query->createNamedParameter($faceId, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
-	}
-
 	// ---- labels
 
-	/**
-	 * What users see: changes made in Nextcloud count before they are in the file.
-	 *
-	 * @return array<int, array<string, int>> file id => label kind => value
-	 */
+	/** @return array<int, array<string, int>> file id => label kind => value */
 	public function labels(?int $fileId = null): array {
 		$result = [];
 		foreach ($this->labelRows($fileId) as $row) {
 			foreach (array_keys(Labels::MAX) as $kind) {
-				$value = (int)($row['new_' . $kind] ?? $row[$kind]);
+				$value = (int)$row[$kind];
 				if ($value > 0) {
 					$result[(int)$row['file_id']][$kind] = $value;
 				}
 			}
 		}
 		return $result;
-	}
-
-	/**
-	 * @param array<string, int> $inFile
-	 * @return array<string, int> labels changed in Nextcloud that differ from the file
-	 */
-	public function pendingLabels(int $fileId, array $inFile): array {
-		$result = [];
-		foreach ($this->labelRows($fileId) as $row) {
-			foreach (array_keys(Labels::MAX) as $kind) {
-				if ($row['new_' . $kind] !== null && (int)$row['new_' . $kind] !== ($inFile[$kind] ?? 0)) {
-					$result[$kind] = (int)$row['new_' . $kind];
-				}
-			}
-		}
-		return $result;
-	}
-
-	public function setPendingLabel(int $fileId, string $kind, int $value): void {
-		$this->db->insertIgnoreConflict('digikamsync_labels', ['file_id' => $fileId]);
-		$query = $this->db->getQueryBuilder();
-		$query->update('digikamsync_labels')
-			->set('new_' . $kind, $query->createNamedParameter($value, IQueryBuilder::PARAM_INT))
-			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
 	}
 
 	/** @param array<string, int> $labels */

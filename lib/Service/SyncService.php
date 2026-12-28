@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OCA\DigikamSync\Service;
 
 use OCA\DigikamSync\Metadata\Face;
-use OCA\DigikamSync\Metadata\MetadataChange;
 use OCA\DigikamSync\Metadata\PhotoMetadata;
 use OCA\DigikamSync\Metadata\UnsupportedException;
 use OCA\DigikamSync\Metadata\XmpDocument;
@@ -116,12 +115,6 @@ class SyncService {
 					}
 				}
 			};
-			// Photos must not be written inside a transaction, it could be rolled back
-			$mayWrite = array_filter($items, fn (array $item): bool => $this->settings->writeBack($item['userId'])) !== [];
-			if ($mayWrite) {
-				$run();
-				continue;
-			}
 			try {
 				$this->store->transaction($run);
 			} catch (\Throwable $e) {
@@ -162,9 +155,6 @@ class SyncService {
 		}
 		$this->tags->refresh();
 
-		$twoWay = $this->settings->writeBack($userId);
-		$metadata = null;
-		$error = null;
 		try {
 			$metadata = $this->photos->read($file);
 		} catch (UnsupportedException $e) {
@@ -180,8 +170,7 @@ class SyncService {
 
 		$base = [];
 		foreach ($state['base'] ?? [] as $path => $tagId) {
-			// A tag deleted from Nextcloud as a whole must not empty the photos. It comes back.
-			if ($this->tags->exists($tagId) && !$isPerson((string)$path)) {
+			if (!$isPerson((string)$path)) {
 				$base[mb_strtolower((string)$path)] = (string)$path;
 			}
 		}
@@ -193,52 +182,22 @@ class SyncService {
 			static fn (string $path): bool => !$isPerson($path),
 		);
 		$inCloud = Merger::key(array_values($assigned));
-		$target = Merger::merge($base, $inFile, $inCloud, $twoWay);
-
-		if ($twoWay) {
-			$faces = $this->pendingFaces($fileId, $people);
-			[$addPeople, $removePeople] = $this->changePersonTags($faces, $people);
-			$change = new MetadataChange(
-				[...array_values(array_diff_key($target, $inFile)), ...$addPeople],
-				[...array_values(array_diff_key($inFile, $target)), ...$removePeople],
-				// People without a region only have a tag
-				array_values(array_filter($faces, static fn (array $f): bool => $f[0]->w > 0)),
-				$this->store->pendingLabels($fileId, $metadata->labels),
-			);
-			if (!$change->isEmpty()) {
-				if ($this->photos->canWrite($file)) {
-					try {
-						$metadata = $this->photos->write($file, $change);
-						$file = $this->folder($userId)?->getFirstNodeById($fileId) ?? $file;
-						$people = $this->people($metadata);
-						$this->learn($userId, $people);
-						$inFile = $this->customTags($metadata);
-					} catch (UnsupportedException $e) {
-						$error = $e->getMessage();
-					}
-				} else {
-					$error = 'Changes made in Nextcloud cannot be written to this file';
-				}
-			}
-		}
+		$target = Merger::merge($base, $inFile, $inCloud);
 
 		[$nowAssigned, $assign, $unassign] = $this->resolveTags($user, $assigned, $target);
 
-		// Remember only what both sides really have. Everything else is still open.
+		// Remember the tags that came from the file, to remove them once they are gone there
 		$newBase = [];
 		foreach ($inFile as $key => $path) {
 			if (isset($nowAssigned[$key])) {
 				$newBase[$path] = $nowAssigned[$key];
-			} elseif ($twoWay && isset($base[$key]) && !isset($target[$key])) {
-				// Removed in Nextcloud, but the file could not be changed
-				$newBase[$path] = $this->baseId($state['base'] ?? [], (string)$key);
 			}
 		}
-		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $people, $newBase, $error, $assign, $unassign, $leftover): void {
+		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $people, $newBase, $assign, $unassign, $leftover): void {
 			$this->tags->change($fileId, $assign, [...$unassign, ...array_keys($leftover)]);
 			$this->store->replaceFaces($fileId, $people, $metadata->orientation);
 			$this->store->replaceLabels($fileId, $metadata->labels);
-			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, $error);
+			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, null);
 		});
 		$this->tags->deleteUnused(array_keys($leftover));
 	}
@@ -284,16 +243,6 @@ class SyncService {
 			}
 		}
 		return [$result, array_values(array_unique($assign)), $unassign];
-	}
-
-	/** @param array<string, int> $base */
-	private function baseId(array $base, string $key): int {
-		foreach ($base as $path => $id) {
-			if (mb_strtolower((string)$path) === $key) {
-				return $id;
-			}
-		}
-		throw new \LogicException('Tag is not part of the last sync');
 	}
 
 	/** @return array<string, string> the tags of a photo without its people */
@@ -353,67 +302,5 @@ class SyncService {
 				}
 			}
 		}
-	}
-
-	/**
-	 * @param list<array{0: Face, 1: string|null}> $people
-	 * @return list<array{0: Face, 1: string}> edits of people who are still on the photo, with the new name
-	 */
-	private function pendingFaces(int $fileId, array $people): array {
-		$changes = [];
-		foreach ($this->store->faces($fileId) as $row) {
-			if ($row['pending'] === 0) {
-				continue;
-			}
-			foreach ($people as [$face]) {
-				if ($face->name === $row['face']->name && $face->sameRegion($row['face'])) {
-					$changes[] = [$face, $row['pending'] === Store::REMOVE ? '' : $row['newName']];
-					break;
-				}
-			}
-		}
-		return $changes;
-	}
-
-	/**
-	 * The person tags have to follow the names.
-	 *
-	 * @param list<array{0: Face, 1: string}> $changes
-	 * @param list<array{0: Face, 1: string|null}> $people
-	 * @return array{0: list<string>, 1: list<string>} tags to add and to remove
-	 */
-	private function changePersonTags(array $changes, array $people): array {
-		$before = $after = [];
-		foreach ($people as [$face, $path]) {
-			$name = $face->name;
-			foreach ($changes as [$changed, $newName]) {
-				if ($changed === $face) {
-					if ($newName !== '') {
-						$new = $this->personTag($newName, $path);
-						$after[mb_strtolower($new)] = $new;
-					}
-					$name = null;
-				}
-			}
-			if ($path !== null) {
-				$before[mb_strtolower($path)] = $path;
-				if ($name !== null) {
-					$after[mb_strtolower($path)] = $path;
-				}
-			}
-		}
-		return [array_values(array_diff_key($after, $before)), array_values(array_diff_key($before, $after))];
-	}
-
-	/** The person's tag, or a new one next to the other people */
-	private function personTag(string $name, ?string $sibling): string {
-		foreach ($this->personTags() as $path) {
-			if (mb_strtolower(XmpDocument::leaf($path)) === mb_strtolower($name)) {
-				return $path;
-			}
-		}
-		$sibling ??= array_values($this->personTags())[0] ?? 'People/';
-		$slash = strrpos($sibling, '/');
-		return $slash === false ? $name : substr($sibling, 0, $slash + 1) . $name;
 	}
 }
