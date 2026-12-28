@@ -2,8 +2,8 @@
 
 Syncs tags, labels and named faces between [digiKam](https://www.digikam.org) and Nextcloud.
 
-The app only uses the metadata inside the photos. It does not need the digiKam database, does not run any face
-recognition, and does not depend on the Recognize or Memories apps.
+The app only uses the metadata inside the photos. It does not need the digiKam database and does not run any face
+recognition. Other apps are optional: with Recognize, people also appear in the Photos app.
 
 | In digiKam | In Nextcloud |
 | --- | --- |
@@ -33,6 +33,23 @@ To run it right away, use `php occ digikamsync:sync`.
 
 One member chooses the folder. All other members see its people and labels without any setup, limited to the files they can access.
 Members with write access can also change names and labels, if the member who chose the folder allows writing.
+
+### Photos app
+
+The Photos app shows people if the [Recognize](https://apps.nextcloud.com/apps/recognize) app is enabled. Face recognition
+in Recognize has to stay **off** (`occ config:app:get recognize faces.enabled` must not be `true`).
+
+The member who chose the folder turns on **Show people in the Photos app** in the settings. Everyone who can access the
+photos then sees the people there. New members can take up to an hour, and need to have logged in once.
+
+With writing turned on, renaming a person or moving a face to another person in Photos also changes the photos. Removing a
+face or a person in Photos has no lasting effect, use this app or digiKam for that.
+
+This uses the internal tables of Recognize, because it has no interface for adding faces. It was tested with Recognize
+13.2. People with only digits as their name cannot be shown. If you turn on face recognition in Recognize, this app removes
+its faces from Photos. The same happens if you turn the setting off or remove this app.
+
+Memories only shows people while face recognition is on, so it cannot show them this way.
 
 ### digiKam
 
