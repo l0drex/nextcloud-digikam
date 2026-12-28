@@ -6,7 +6,8 @@ namespace OCA\DigikamSync\Controller;
 
 use OCA\DigikamSync\AppInfo\Application;
 use OCA\DigikamSync\BackgroundJob\CrawlUserJob;
-use OCA\DigikamSync\Service\PeopleService;
+use OCA\DigikamSync\Metadata\Labels;
+use OCA\DigikamSync\Service\LibraryService;
 use OCA\DigikamSync\Service\Settings;
 use OCA\DigikamSync\Service\Store;
 use OCP\AppFramework\Controller;
@@ -26,7 +27,7 @@ class ApiController extends Controller {
 		private string $userId,
 		private Settings $settings,
 		private Store $store,
-		private PeopleService $people,
+		private LibraryService $library,
 		private IRootFolder $root,
 		private IJobList $jobs,
 	) {
@@ -81,19 +82,42 @@ class ApiController extends Controller {
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/people')]
 	public function people(): JSONResponse {
-		return new JSONResponse($this->people->people($this->userId));
+		return new JSONResponse($this->library->people($this->userId));
 	}
 
 	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'GET', url: '/api/photos')]
-	public function photos(string $person): JSONResponse {
-		return new JSONResponse($this->people->photos($this->userId, $person));
+	#[FrontpageRoute(verb: 'GET', url: '/api/people/photos')]
+	public function photosOfPerson(string $name): JSONResponse {
+		return new JSONResponse($this->library->photosOfPerson($this->userId, $name));
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/labels')]
+	public function labels(): JSONResponse {
+		return new JSONResponse(array_map(static fn (array $counts): object => (object)$counts, $this->library->labels($this->userId)));
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/labels/{kind}/{value}', requirements: ['value' => '\d+'])]
+	public function photosWithLabel(string $kind, int $value): JSONResponse {
+		return new JSONResponse($this->library->photosWithLabel($this->userId, $kind, $value));
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'PUT', url: '/api/photos/{fileId}/labels/{kind}', requirements: ['fileId' => '\d+'])]
+	public function changeLabel(int $fileId, string $kind, int $value): JSONResponse {
+		if (!Labels::isValid($kind, $value)) {
+			return $this->error('This label does not exist');
+		}
+		return $this->library->changeLabel($this->userId, $fileId, $kind, $value)
+			? new JSONResponse($this->library->photo($this->userId, $fileId))
+			: $this->error('You cannot change this photo', Http::STATUS_FORBIDDEN);
 	}
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/photos/{fileId}', requirements: ['fileId' => '\d+'])]
 	public function photo(int $fileId): JSONResponse {
-		$photo = $this->people->photo($this->userId, $fileId);
+		$photo = $this->library->photo($this->userId, $fileId);
 		return $photo === null ? new JSONResponse([], Http::STATUS_NOT_FOUND) : new JSONResponse($photo);
 	}
 
@@ -104,7 +128,7 @@ class ApiController extends Controller {
 		if (!$this->validName($newName)) {
 			return $this->error('This name cannot be used');
 		}
-		$changed = $this->people->rename($this->userId, $name, $newName);
+		$changed = $this->library->rename($this->userId, $name, $newName);
 		return $changed === 0
 			? $this->error('You cannot change any of these photos', Http::STATUS_FORBIDDEN)
 			: new JSONResponse(['changed' => $changed]);
@@ -127,8 +151,8 @@ class ApiController extends Controller {
 	}
 
 	private function applyFace(int $fileId, int $faceId, string $name): JSONResponse {
-		return $this->people->changeFace($this->userId, $fileId, $faceId, $name)
-			? new JSONResponse($this->people->photo($this->userId, $fileId))
+		return $this->library->changeFace($this->userId, $fileId, $faceId, $name)
+			? new JSONResponse($this->library->photo($this->userId, $fileId))
 			: $this->error('You cannot change this photo', Http::STATUS_FORBIDDEN);
 	}
 

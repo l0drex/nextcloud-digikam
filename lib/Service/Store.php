@@ -233,6 +233,19 @@ class Store {
 		];
 	}
 
+	/** @return list<int> files with at least one face or label */
+	public function indexedFiles(): array {
+		$ids = [];
+		foreach (['digikamsync_faces', 'digikamsync_labels'] as $table) {
+			$query = $this->db->getQueryBuilder();
+			$query->selectDistinct('file_id')->from($table);
+			foreach ($this->rows($query) as $row) {
+				$ids[(int)$row['file_id']] = true;
+			}
+		}
+		return array_keys($ids);
+	}
+
 	// ---- faces
 
 	/** @return list<array{id: int, fileId: int, face: Face, orientation: int, pending: int, newName: string}> */

@@ -21,3 +21,6 @@
 .dks-box > span { position: absolute; top: 100%; inset-inline-start: 0; padding: 0 4px; background: rgb(0 0 0 / 70%); color: #fff; white-space: nowrap; opacity: 0; }
 .dks-box:hover > span { opacity: 1; }
 .dks-settings { display: grid; gap: 8px; max-width: 600px; margin-top: 16px; }
+#digikamsync section { margin-top: 24px; }
+.dks-swatch { display: inline-block; width: 1em; height: 1em; margin-inline-end: 6px; border: 1px solid var(--color-border-maxcontrast); border-radius: 50%; vertical-align: -2px; }
+.dks-labels { gap: 16px; margin-block: 8px; }

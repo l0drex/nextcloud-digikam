@@ -38,6 +38,15 @@
 	const preview = (fileId, size) => OC.generateUrl('/core/preview') + `?fileId=${fileId}&x=${size}&y=${size}&a=1`
 	const displayName = (name) => name || 'Unnamed'
 
+	/** digiKam's labels, the index is the value stored in the photo */
+	const LABELS = {
+		rating: { title: 'Rating', values: [null, '★', '★★', '★★★', '★★★★', '★★★★★'] },
+		color: { title: 'Color label', values: [null, 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Magenta', 'Gray', 'Black', 'White'] },
+		pick: { title: 'Pick label', values: [null, 'Rejected', 'Pending', 'Accepted'] },
+	}
+	const COLORS = [null, '#e33', '#f80', '#fc0', '#3a3', '#36d', '#c3c', '#888', '#000', '#fff']
+	const plural = (count) => count === 1 ? '1 photo' : `${count} photos`
+
 	/** Shows only the face, by scaling and shifting the whole preview inside a square */
 	function faceCrop(face) {
 		const box = el('span', { className: 'dks-crop' })
@@ -91,23 +100,51 @@
 
 	// ---- views
 
-	async function peopleView() {
-		const people = await api('GET', '/people')
-		const header = el('div', { className: 'dks-row' }, el('h2', {}, 'People'),
+	function photoGrid(ids) {
+		return ids.length === 0 ? message('No photos.') : el('ul', { className: 'dks-grid' }, ...ids.map((id) => el('li', {},
+			el('button', { className: 'dks-photo', 'aria-label': 'Open photo', onclick: () => photoView(id) },
+				el('img', { src: preview(id, 512), alt: '', loading: 'lazy' })))))
+	}
+
+	function labelSection(kind, counts) {
+		const { title, values } = LABELS[kind]
+		// Best rating first
+		const used = Object.keys(counts).map(Number).sort((a, b) => kind === 'rating' ? b - a : a - b)
+		return used.length === 0 ? null : el('section', {}, el('h3', {}, title), el('ul', { className: 'dks-row' },
+			...used.map((value) => el('li', {}, el('a', { className: 'button', href: `#label/${kind}/${value}` },
+				kind === 'color' ? el('span', { className: 'dks-swatch', style: { background: COLORS[value] } }) : null,
+				`${values[value]} (${counts[value]})`)))))
+	}
+
+	async function overview() {
+		const [people, labels] = await Promise.all([api('GET', '/people'), api('GET', '/labels')])
+		const header = el('div', { className: 'dks-row' }, el('h2', {}, 'digiKam'),
 			el('a', { className: 'button', href: '#settings' }, 'Settings'))
-		if (people.length === 0) {
-			show(header, message('No people yet. Choose your photo folder in the settings, or ask the person who manages the shared folder to do so. New photos appear after the next background job.'))
+		const sections = Object.keys(LABELS).map((kind) => labelSection(kind, labels[kind])).filter(Boolean)
+		if (people.length === 0 && sections.length === 0) {
+			show(header, message('Nothing here yet. Choose your photo folder in the settings, or ask the person who manages the shared folder to do so. New photos appear after the next background job.'))
 			return
 		}
-		show(header, el('ul', { className: 'dks-grid' }, ...people.map((person) => el('li', {},
-			el('a', { href: '#person/' + encodeURIComponent(person.name) },
-				faceCrop(person.cover),
-				el('strong', {}, displayName(person.name)),
-				el('span', {}, person.count === 1 ? '1 photo' : `${person.count} photos`))))))
+		show(header, ...sections, ...(people.length === 0 ? [] : [el('section', {}, el('h3', {}, 'People'),
+			el('ul', { className: 'dks-grid' }, ...people.map((person) => el('li', {},
+				el('a', { href: '#person/' + encodeURIComponent(person.name) },
+					faceCrop(person.cover),
+					el('strong', {}, displayName(person.name)),
+					el('span', {}, plural(person.count)))))))]))
+	}
+
+	async function labelView(kind, value) {
+		const ids = await api('GET', `/labels/${kind}/${value}`)
+		show(
+			el('div', { className: 'dks-row' },
+				el('a', { className: 'button', href: '#' }, 'Back'),
+				el('h2', {}, `${LABELS[kind].title}: ${LABELS[kind].values[value]}`)),
+			photoGrid(ids),
+		)
 	}
 
 	async function personView(name) {
-		const ids = await api('GET', '/photos?person=' + encodeURIComponent(name))
+		const ids = await api('GET', '/people/photos?name=' + encodeURIComponent(name))
 		const status = el('div')
 		const rename = async () => {
 			const newName = await askName(`Rename ${displayName(name)}`, name)
@@ -127,9 +164,7 @@
 				el('h2', {}, displayName(name)),
 				name === '' ? null : el('button', { onclick: rename }, 'Rename')),
 			status,
-			ids.length === 0 ? message('No photos of this person.') : el('ul', { className: 'dks-grid' }, ...ids.map((id) => el('li', {},
-				el('button', { className: 'dks-photo', 'aria-label': 'Open photo', onclick: () => photoView(id) },
-					el('img', { src: preview(id, 512), alt: '', loading: 'lazy' }))))),
+			photoGrid(ids),
 		)
 	}
 
@@ -158,6 +193,11 @@
 						style: { left: face.x * 100 + '%', top: face.y * 100 + '%', width: face.w * 100 + '%', height: face.h * 100 + '%' },
 					}, el('span', {}, displayName(face.name))))),
 				...(error ? [message(error, true)] : []),
+				el('div', { className: 'dks-row dks-labels' }, ...Object.entries(LABELS).map(([kind, { title, values }]) => el('label', {}, `${title} `,
+					el('select', {
+						disabled: !photo.editable,
+						onchange: (event) => change(() => api('PUT', `/photos/${fileId}/labels/${kind}`, { value: Number(event.target.value) })),
+					}, ...values.map((name, value) => el('option', { value, selected: value === (photo.labels[kind] ?? 0) }, name ?? 'None')))))),
 				el('ul', { className: 'dks-faces' }, ...photo.faces.map((face) => el('li', { className: 'dks-row' },
 					el('span', {}, displayName(face.name)),
 					photo.editable ? el('button', {
@@ -183,7 +223,6 @@
 	async function settingsView() {
 		const settings = await api('GET', '/settings')
 		const folder = el('input', { type: 'text', id: 'dks-folder', value: settings.folder, placeholder: '/Photos' })
-		const labels = el('input', { type: 'checkbox', id: 'dks-labels', checked: settings.labels, className: 'checkbox' })
 		const writeBack = el('input', { type: 'checkbox', id: 'dks-write', checked: settings.writeBack, className: 'checkbox' })
 		const status = el('div')
 		const act = async (action, text) => {
@@ -201,15 +240,14 @@
 				className: 'dks-settings',
 				onsubmit: (event) => {
 					event.preventDefault()
-					act(() => api('PUT', '/settings', { folder: folder.value, writeBack: writeBack.checked, labels: labels.checked }),
+					act(() => api('PUT', '/settings', { folder: folder.value, writeBack: writeBack.checked }),
 						'Saved. The sync starts with the next background job.')
 				},
 			},
 			el('label', { htmlFor: 'dks-folder' }, 'Photo folder'), folder,
-			message('For a group folder, only one member needs to choose it. All members then see the people in it. Leave empty to turn the sync off.'),
-			el('div', {}, labels, el('label', { htmlFor: 'dks-labels' }, 'Sync rating, color label and pick label as tags')),
+			message('For a group folder, only one member needs to choose it. All members then see the people and labels in it. Leave empty to turn the sync off.'),
 			el('div', {}, writeBack, el('label', { htmlFor: 'dks-write' }, 'Write changes from Nextcloud into the photos')),
-			message('Off: digiKam decides, Nextcloud only shows its data. On: tags and names that anyone with write access changes in Nextcloud are saved inside the JPEG files. Keep a backup.'),
+			message('Off: digiKam decides, Nextcloud only shows its data. On: tags, names and labels that anyone with write access changes in Nextcloud are saved inside the JPEG files. Keep a backup.'),
 			message('Tag names are visible to all users of this Nextcloud, even if they cannot see the photos.'),
 			el('div', { className: 'dks-row' },
 				el('button', { type: 'submit', className: 'primary' }, 'Save'),
@@ -228,8 +266,11 @@
 				await settingsView()
 			} else if (hash.startsWith('person/')) {
 				await personView(decodeURIComponent(hash.slice(7)))
+			} else if (/^label\/(rating|color|pick)\/\d$/.test(hash)) {
+				const [, kind, value] = hash.split('/')
+				await labelView(kind, Number(value))
 			} else {
-				await peopleView()
+				await overview()
 			}
 		} catch (error) {
 			show(message(error.message, true))

@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace OCA\DigikamSync\Service;
 
+use OCA\DigikamSync\Metadata\Labels;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\ICache;
 use OCP\ICacheFactory;
 
 /**
- * The people a user can see. Faces are stored once per file, so in a group
- * folder every member sees them. What a user sees depends only on the files
- * they can access.
+ * The people and labels a user can see. They are stored once per file, so in a
+ * group folder every member sees them. What a user sees depends only on the
+ * files they can access.
  */
-class PeopleService {
+class LibraryService {
 	private const CACHE_SECONDS = 300;
 
 	private ICache $cache;
@@ -49,7 +50,7 @@ class PeopleService {
 	}
 
 	/** @return list<int> file ids, newest first */
-	public function photos(string $userId, string $name): array {
+	public function photosOfPerson(string $userId, string $name): array {
 		$ids = [];
 		foreach ($this->visibleFaces($userId) as $face) {
 			if ($face['name'] === $name) {
@@ -60,7 +61,36 @@ class PeopleService {
 		return array_keys($ids);
 	}
 
-	/** @return array{fileId: int, name: string, editable: bool, faces: list<array>}|null */
+	/** @return array<string, array<int, int>> label kind => value => number of photos */
+	public function labels(string $userId): array {
+		$result = array_fill_keys(array_keys(Labels::MAX), []);
+		foreach ($this->visibleLabels($userId) as $labels) {
+			foreach ($labels as $kind => $value) {
+				$result[$kind][$value] = ($result[$kind][$value] ?? 0) + 1;
+			}
+		}
+		return $result;
+	}
+
+	/** @return list<int> file ids, newest first */
+	public function photosWithLabel(string $userId, string $kind, int $value): array {
+		$ids = array_keys(array_filter($this->visibleLabels($userId), static fn (array $l): bool => ($l[$kind] ?? 0) === $value));
+		rsort($ids);
+		return $ids;
+	}
+
+	/** @param int $value 0 removes the label */
+	public function changeLabel(string $userId, int $fileId, string $kind, int $value): bool {
+		$file = $this->file($userId, $fileId);
+		if ($file === null || !$this->editable($file)) {
+			return false;
+		}
+		$this->store->setPendingLabel($fileId, $kind, $value);
+		$this->queue($fileId);
+		return true;
+	}
+
+	/** @return array{fileId: int, name: string, editable: bool, labels: object, faces: list<array>}|null */
 	public function photo(string $userId, int $fileId): ?array {
 		$file = $this->file($userId, $fileId);
 		if ($file === null) {
@@ -70,6 +100,7 @@ class PeopleService {
 			'fileId' => $fileId,
 			'name' => $file->getName(),
 			'editable' => $this->editable($file),
+			'labels' => (object)($this->store->labels($fileId)[$fileId] ?? []),
 			'faces' => array_values(array_filter(array_map($this->present(...), $this->store->faces($fileId)))),
 		];
 	}
@@ -133,13 +164,19 @@ class PeopleService {
 			&& $file->getMimeType() === 'image/jpeg';
 	}
 
+	/** @return array<int, array<string, int>> file id => label kind => value */
+	private function visibleLabels(string $userId): array {
+		$labels = $this->store->labels();
+		return $labels === [] ? [] : array_intersect_key($labels, $this->visibleFiles($userId));
+	}
+
 	/** @return list<array> */
 	private function visibleFaces(string $userId): array {
 		$rows = $this->store->faces();
 		if ($rows === []) {
 			return [];
 		}
-		$visible = $this->visibleFiles($userId, array_values(array_unique(array_column($rows, 'fileId'))));
+		$visible = $this->visibleFiles($userId);
 		$result = [];
 		foreach ($rows as $row) {
 			if (isset($visible[$row['fileId']]) && ($face = $this->present($row)) !== null) {
@@ -153,10 +190,10 @@ class PeopleService {
 	 * Searching goes through Nextcloud's own access rules, including the
 	 * advanced permissions of group folders.
 	 *
-	 * @param list<int> $fileIds
-	 * @return array<int, true> those the user can access
+	 * @return array<int, true> files with faces or labels that the user can access
 	 */
-	private function visibleFiles(string $userId, array $fileIds): array {
+	private function visibleFiles(string $userId): array {
+		$fileIds = $this->store->indexedFiles();
 		$key = 'files-' . $userId;
 		$cached = $this->cache->get($key);
 		// Search again if a file was synced since the last search
