@@ -195,7 +195,7 @@ class SyncService {
 						$error = $e->getMessage();
 					}
 				} else {
-					$error = 'Tags changed in Nextcloud cannot be written to this file';
+					$error = 'Changes made in Nextcloud cannot be written to this file';
 				}
 			}
 		}
