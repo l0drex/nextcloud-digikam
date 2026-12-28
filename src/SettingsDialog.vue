@@ -1,6 +1,6 @@
 <template>
 	<NcAppSettingsDialog v-model:open="open" name="Metadata settings" show-navigation>
-		<NcAppSettingsSection id="folder" name="Photo folder">
+		<NcAppSettingsSection id="folder" name="Folder">
 			<template #icon>
 				<NcIconSvgWrapper :path="mdiFolderOutline" />
 			</template>
@@ -17,9 +17,22 @@
 					</template>
 				</NcFormBoxButton>
 			</NcFormBox>
-			<p>For a group folder, only one member needs to choose it. All members then see the people and labels in it.</p>
-			<p>The app only reads your photos. Tags, names and labels are changed in digiKam.</p>
-			<p>Tags of the top level become Nextcloud tags. Their names are visible to all users of this Nextcloud, even if they cannot see the photos. Nested tags are only shown here.</p>
+			<p>For a group folder, only one member needs to choose it. All members then see the metadata of its files.</p>
+			<p>The app only reads your files. To change metadata, use the program that wrote it, such as digiKam or LibreOffice.</p>
+			<p>Tags of the top level become Nextcloud tags. Their names are visible to all users of this Nextcloud, even if they cannot see the files. Nested tags are only shown here.</p>
+		</NcAppSettingsSection>
+		<NcAppSettingsSection id="favorites" name="Favorites">
+			<template #icon>
+				<NcIconSvgWrapper :path="mdiStarOutline" />
+			</template>
+			<NcFormBox v-if="settings">
+				<NcFormBoxSwitch
+					:model-value="settings.favorites"
+					label="Add files with 5 stars to my favorites"
+					description="Only for you, also in shared folders that someone else has set up. Favorites you add yourself are kept. The Photos app only lists them if this folder is one of the media folders in its own settings."
+					:disabled="saving"
+					@update:model-value="save({ favorites: $event })" />
+			</NcFormBox>
 		</NcAppSettingsSection>
 		<NcAppSettingsSection id="photos" name="Photos app">
 			<template #icon>
@@ -32,12 +45,6 @@
 					:description="PHOTOS_HINTS[settings.photosAppProblem]"
 					:disabled="saving"
 					@update:model-value="save({ photosApp: $event })" />
-				<NcFormBoxSwitch
-					:model-value="settings.favorites"
-					label="Add photos with 5 stars to my favorites"
-					description="Only for you, also in shared folders that someone else has set up. Favorites you add yourself are kept. Photos only lists them if this folder is one of the media folders in its own settings."
-					:disabled="saving"
-					@update:model-value="save({ favorites: $event })" />
 			</NcFormBox>
 		</NcAppSettingsSection>
 		<NcAppSettingsSection id="sync" name="Sync">
@@ -61,7 +68,7 @@
 </template>
 
 <script setup>
-import { mdiFolderOpenOutline, mdiFolderOutline, mdiImageMultipleOutline, mdiSync, mdiSyncOff } from '@mdi/js'
+import { mdiFolderOpenOutline, mdiFolderOutline, mdiImageMultipleOutline, mdiStarOutline, mdiSync, mdiSyncOff } from '@mdi/js'
 import { ref, watch } from 'vue'
 import NcAppSettingsDialog from '@nextcloud/vue/components/NcAppSettingsDialog'
 import NcAppSettingsSection from '@nextcloud/vue/components/NcAppSettingsSection'
@@ -113,7 +120,7 @@ async function chooseFolder() {
 	const { getFilePickerBuilder } = await import('@nextcloud/dialogs')
 	let folder
 	try {
-		folder = await getFilePickerBuilder('Choose your photo folder')
+		folder = await getFilePickerBuilder('Choose a folder')
 			.allowDirectories()
 			.setMimeTypeFilter(['httpd/unix-directory'])
 			.startAt(settings.value.folder || '/')

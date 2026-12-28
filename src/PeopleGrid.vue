@@ -4,7 +4,7 @@
 			<a :href="personHash(person.name)">
 				<FaceCrop :face="person.cover" />
 				<strong>{{ displayName(person.name) }}</strong>
-				<span>{{ person.count === 1 ? '1 photo' : `${person.count} photos` }}</span>
+				<span>{{ person.count === 1 ? '1 file' : `${person.count} files` }}</span>
 			</a>
 		</li>
 	</ul>
