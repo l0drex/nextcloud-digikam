@@ -86,11 +86,11 @@ def get(user, name):
     return request(user, 'GET', dav(user, name))[1].decode('utf-8', 'replace')
 
 
-def tags(file_id):
-    """name => id, read as admin of all tags assigned to the file"""
+def tags(file_id=None):
+    """name => id of all tags assigned to the file, or of all tags there are"""
     body = b'<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><oc:id/><oc:display-name/></d:prop></d:propfind>'
     import xml.etree.ElementTree as ET
-    _, data, _ = request(ALICE, 'PROPFIND', f'/remote.php/dav/systemtags-relations/files/{file_id}', body, {'Depth': '1', 'Content-Type': 'application/xml'})
+    _, data, _ = request(ALICE, 'PROPFIND', f'/remote.php/dav/systemtags-relations/files/{file_id}' if file_id else '/remote.php/dav/systemtags/', body, {'Depth': '1', 'Content-Type': 'application/xml'})
     ns = '{http://owncloud.org/ns}'
     return {n.text: r.find(f'.//{ns}id').text for r in ET.fromstring(data) if (n := r.find(f'.//{ns}display-name')) is not None and n.text}
 
@@ -182,7 +182,7 @@ check('names and labels cannot be changed', api(BOB, 'POST', '/people/rename', {
 
 # A nested tag that someone adds by hand, although the photo has it in digiKam too
 _, _, h = request(BOB, 'POST', '/remote.php/dav/systemtags/', {'name': 'Places/Essen', 'userVisible': True, 'userAssignable': True})
-nested_id = h['Content-Location'].rsplit('/', 1)[1] if 'Content-Location' in h else tags(file_id)['Places/Essen']
+nested_id = h['Content-Location'].rsplit('/', 1)[1] if 'Content-Location' in h else tags()['Places/Essen']
 request(BOB, 'PUT', rel + nested_id)
 for _ in range(2):
     put(ALICE, 'a.jpg', request(ALICE, 'GET', dav(ALICE, 'a.jpg'))[1])
