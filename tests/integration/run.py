@@ -120,8 +120,8 @@ folder_id = occ('groupfolders:create', FOLDER).strip().split()[-1]
 occ('groupfolders:group', folder_id, GROUP, 'read', 'write', 'share', 'delete')
 occ('groupfolders:group', folder_id, READERS, 'read')
 
-long_tag = 'Places/' + 'Very long level/' * 6 + 'Ende'
-photo = jpeg(XMP.replace('<rdf:li>Places/Köln</rdf:li>', f'<rdf:li>Places/Köln</rdf:li><rdf:li>{long_tag}</rdf:li>'))
+long_tag = 'Very long tag ' * 6 + 'Ende'
+photo = jpeg(XMP.replace('<rdf:li>Places/Köln</rdf:li>', f'<rdf:li>Places/Köln</rdf:li><rdf:li>Winter</rdf:li><rdf:li>{long_tag}</rdf:li>'))
 status, file_id = put(ALICE, 'a.jpg', photo)
 check('upload into the group folder', status in (201, 204) and file_id > 0, status)
 
@@ -132,7 +132,7 @@ status, body = api(ALICE, 'PUT', '/settings', {'folder': FOLDER})
 check('one member chooses the group folder', status == 200, (status, body))
 out = sync()
 t = tags(file_id)
-check('only custom tags become Nextcloud tags', len(t) == 2 and 'Places/Köln' in t, (out, t))
+check('only custom tags of the top level become Nextcloud tags', len(t) == 2 and 'Winter' in t, (out, t))
 check('a long tag gets a short name', any(n.startswith('…') and n[:-8].endswith('Ende') for n in t), t)
 seen = parallel(*[lambda u=u: names(u) for u in (ALICE, BOB, READER, EVE)])
 check('the member sees the people', seen[0] == ['Alice', 'Bob'], seen)
@@ -151,10 +151,11 @@ check('outsiders cannot open the photo', api(EVE, 'GET', f'/photos/{file_id}')[0
 check('the photo is unchanged', get(ALICE, 'a.jpg').encode() == photo.decode('utf-8', 'replace').encode())
 
 # ---- a change made in digiKam (same byte length, so the JPEG stays valid)
-put(BOB, 'a.jpg', photo.replace('Places/Köln'.encode(), 'Places/Essen'.encode()))
+put(BOB, 'a.jpg', photo.replace('Places/Köln'.encode(), 'Places/Essen'.encode()).replace(b'Winter', b'Sommer'))
 sync()
 t2 = tags(file_id)
-check('a tag changed in digiKam is replaced', 'Places/Essen' in t2 and 'Places/Köln' not in t2 and len(t2) == 2, t2)
+check('a tag changed in digiKam is replaced', 'Sommer' in t2 and 'Winter' not in t2 and len(t2) == 2, t2)
+check('and also in the app', api(READER, 'GET', '/tags/photos?path=Places/Essen')[1] == [file_id] and api(READER, 'GET', '/tags/photos?path=' + urllib.request.quote('Places/Köln'))[1] == [])
 sync()
 check('a second sync changes nothing', tags(file_id) == t2, tags(file_id))
 
@@ -167,27 +168,37 @@ put(BOB, 'b.jpg', jpeg(XMP.replace('Alice', 'Dora')))
 sync()
 originals = file_hashes()
 rel = f'/remote.php/dav/systemtags-relations/files/{file_id}/'
-request(BOB, 'DELETE', rel + t2['Places/Essen'])
+request(BOB, 'DELETE', rel + t2['Sommer'])
 _, _, h = request(BOB, 'POST', '/remote.php/dav/systemtags/', {'name': 'New ' + RUN, 'userVisible': True, 'userAssignable': True})
 request(BOB, 'PUT', rel + h['Content-Location'].rsplit('/', 1)[1])
 put(ALICE, 'a.jpg', request(ALICE, 'GET', dav(ALICE, 'a.jpg'))[1] + b' ')
 put(ALICE, 'a.jpg', request(ALICE, 'GET', dav(ALICE, 'a.jpg'))[1][:-1])
 sync()
 t3 = tags(file_id)
-check('a tag removed in Nextcloud comes back from the photo', 'Places/Essen' in t3, t3)
+check('a tag removed in Nextcloud comes back from the photo', 'Sommer' in t3, t3)
 check('a tag added in Nextcloud stays there', 'New ' + RUN in t3 and len(t3) == 3, t3)
 check('names and labels cannot be changed', api(BOB, 'POST', '/people/rename', {'name': 'Bob', 'newName': 'X'})[0] in (404, 405)
       and api(BOB, 'PUT', f'/photos/{file_id}/labels/rating', {'value': 1})[0] in (404, 405))
+
+# A nested tag that someone adds by hand, although the photo has it in digiKam too
+_, _, h = request(BOB, 'POST', '/remote.php/dav/systemtags/', {'name': 'Places/Essen', 'userVisible': True, 'userAssignable': True})
+nested_id = h['Content-Location'].rsplit('/', 1)[1] if 'Content-Location' in h else tags(file_id)['Places/Essen']
+request(BOB, 'PUT', rel + nested_id)
+for _ in range(2):
+    put(ALICE, 'a.jpg', request(ALICE, 'GET', dav(ALICE, 'a.jpg'))[1])
+    sync()
+check('a nested tag added by hand stays', 'Places/Essen' in tags(file_id), tags(file_id))
 
 # A person who is only tagged. The photo is synced before the app knows that this is a person.
 # People are remembered, so every run needs a new one
 EMIL = 'Emil' + RUN
 _, tagged_id = put(ALICE, '0.jpg', jpeg(XMP.replace('mwg-rs:Type="Face"', 'mwg-rs:Type="x"').replace('<mwg-rs:Type>Face', '<mwg-rs:Type>x').replace('Alice', EMIL).replace('MP:RegionInfo', 'MP:Nothing')))
 sync()
-check('unknown people are ordinary tags at first', 'People/' + EMIL in tags(tagged_id), tags(tagged_id))
+app_tags = lambda: [t['path'] for t in api(READER, 'GET', '/tags')[1]]
+check('unknown people are ordinary tags at first', 'People/' + EMIL in app_tags(), app_tags())
 put(ALICE, 'e.jpg', jpeg(XMP.replace('Alice', EMIL)))
 sync()
-check('later they move to the people', 'People/' + EMIL not in tags(tagged_id) and tagged_id in api(READER, 'GET', '/people/photos?name=' + EMIL)[1], tags(tagged_id))
+check('later they move to the people', 'People/' + EMIL not in app_tags() and tagged_id in api(READER, 'GET', '/people/photos?name=' + EMIL)[1], app_tags())
 # ---- background jobs and page
 put(BOB, 'c.jpg', jpeg(XMP.replace('Alice', 'Frida')))
 for job in ('CrawlJob', 'ProcessQueueJob'):
