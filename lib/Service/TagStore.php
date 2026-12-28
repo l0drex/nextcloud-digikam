@@ -13,7 +13,7 @@ use OCP\SystemTag\ISystemTagObjectMapper;
 use OCP\SystemTag\TagAlreadyExistsException;
 use OCP\SystemTag\TagCreationForbiddenException;
 
-/** Tag paths as Nextcloud tags. */
+/** digiKam tag paths as Nextcloud tags. */
 class TagStore {
 	private const MAX_BYTES = 64;
 

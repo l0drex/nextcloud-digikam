@@ -120,21 +120,20 @@ class Store {
 
 	// ---- state
 
-	/** @return array{user: string, etag: string, base: array<string, int>, details: bool}|null base: path => tag id, 0 without a Nextcloud tag */
+	/** @return array{user: string, etag: string, base: array<string, int>}|null base: path => tag id, 0 without a Nextcloud tag */
 	public function state(int $fileId): ?array {
 		$query = $this->db->getQueryBuilder();
-		$query->select('user_id', 'etag', 'base', 'details')->from('filemetadata_state')
+		$query->select('user_id', 'etag', 'base')->from('filemetadata_state')
 			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
 		$row = $this->rows($query)[0] ?? null;
 		return $row === null ? null : [
 			'user' => (string)$row['user_id'],
 			'etag' => (string)$row['etag'],
 			'base' => json_decode($row['base'], true, 512, JSON_THROW_ON_ERROR),
-			'details' => (bool)$row['details'],
 		];
 	}
 
-	/** @return array<int, list<string>> file id => paths of its tags, without people */
+	/** @return array<int, list<string>> file id => paths of its digiKam tags, without people */
 	public function tags(): array {
 		$query = $this->db->getQueryBuilder();
 		$query->select('file_id', 'base')->from('filemetadata_state');
@@ -148,17 +147,14 @@ class Store {
 		return $result;
 	}
 
-	/** @return list<int> synced files that have exactly this tag */
+	/** @return list<int> synced files that have exactly this digiKam tag */
 	public function filesWithTag(string $path): array {
 		$key = mb_strtolower($path);
 		return array_keys(array_filter($this->tags(), static fn (array $tags): bool => in_array($key, array_map('mb_strtolower', $tags), true)));
 	}
 
-	/**
-	 * @param array<string, int> $base
-	 * @param bool $details whether DetailsStore has something about the file
-	 */
-	public function saveState(string $userId, int $fileId, string $etag, array $base, bool $details, ?string $error): void {
+	/** @param array<string, int> $base */
+	public function saveState(string $userId, int $fileId, string $etag, array $base, ?string $error): void {
 		$json = json_encode((object)$base, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 		if ($this->state($fileId) === null) {
 			$query = $this->db->getQueryBuilder();
@@ -167,7 +163,6 @@ class Store {
 				'file_id' => $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT),
 				'etag' => $query->createNamedParameter($etag),
 				'base' => $query->createNamedParameter($json),
-				'details' => $query->createNamedParameter((int)$details, IQueryBuilder::PARAM_INT),
 				'error' => $query->createNamedParameter($error),
 			])->executeStatement();
 			return;
@@ -177,7 +172,6 @@ class Store {
 			->set('user_id', $query->createNamedParameter($userId))
 			->set('etag', $query->createNamedParameter($etag))
 			->set('base', $query->createNamedParameter($json))
-			->set('details', $query->createNamedParameter((int)$details, IQueryBuilder::PARAM_INT))
 			->set('error', $query->createNamedParameter($error))
 			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
 			->executeStatement();
@@ -209,14 +203,10 @@ class Store {
 		return array_fill_keys(array_map('intval', array_column($this->rows($query), 'file_id')), true);
 	}
 
-	/**
-	 * Only if the file is synced with this user's settings, others may still have access
-	 *
-	 * @return bool whether it was forgotten
-	 */
-	public function forgetFile(string $userId, int $fileId): bool {
+	/** Only if the file is synced with this user's settings, others may still have access */
+	public function forgetFile(string $userId, int $fileId): void {
 		if (($this->state($fileId)['user'] ?? null) !== $userId) {
-			return false;
+			return;
 		}
 		foreach (['filemetadata_state', 'filemetadata_faces', 'filemetadata_labels'] as $table) {
 			$query = $this->db->getQueryBuilder();
@@ -224,23 +214,19 @@ class Store {
 				->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
 				->executeStatement();
 		}
-		return true;
 	}
 
-	/** @return list<int> the files that were forgotten */
-	public function forgetUser(string $userId): array {
+	public function forgetUser(string $userId): void {
 		$query = $this->db->getQueryBuilder();
 		$query->select('file_id')->from('filemetadata_state')
 			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)));
-		$fileIds = array_map('intval', array_column($this->rows($query), 'file_id'));
-		foreach ($fileIds as $fileId) {
-			$this->forgetFile($userId, $fileId);
+		foreach ($this->rows($query) as $row) {
+			$this->forgetFile($userId, (int)$row['file_id']);
 		}
 		$query = $this->db->getQueryBuilder();
 		$query->delete('filemetadata_queue')
 			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
 			->executeStatement();
-		return $fileIds;
 	}
 
 	/** @return array{synced: int, queued: int, failed: int, errors: list<array{fileId: int, message: string}>} */
@@ -269,15 +255,12 @@ class Store {
 		];
 	}
 
-	/** @return list<int> files with any metadata */
+	/** @return list<int> files with at least one face, label or tag */
 	public function indexedFiles(): array {
 		$ids = array_fill_keys(array_keys($this->tags()), true);
-		foreach (['filemetadata_faces', 'filemetadata_labels', 'filemetadata_state'] as $table) {
+		foreach (['filemetadata_faces', 'filemetadata_labels'] as $table) {
 			$query = $this->db->getQueryBuilder();
 			$query->selectDistinct('file_id')->from($table);
-			if ($table === 'filemetadata_state') {
-				$query->where($query->expr()->eq('details', $query->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
-			}
 			foreach ($this->rows($query) as $row) {
 				$ids[(int)$row['file_id']] = true;
 			}
@@ -325,7 +308,7 @@ class Store {
 		});
 	}
 
-	/** @return array<string, string> lower case path => path, tags of people with a face region */
+	/** @return array<string, string> lower case path => path, tags that digiKam gave to a face */
 	public function personTags(): array {
 		$query = $this->db->getQueryBuilder();
 		$query->select('tag_path')->from('filemetadata_faces')

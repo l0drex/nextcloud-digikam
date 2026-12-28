@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OCA\FileMetadata\Listener;
 
 use OCA\FileMetadata\Service\Favorites;
-use OCA\FileMetadata\Service\SyncService;
+use OCA\FileMetadata\Service\Store;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\User\Events\UserDeletedEvent;
@@ -13,14 +13,14 @@ use OCP\User\Events\UserDeletedEvent;
 /** @template-implements IEventListener<UserDeletedEvent> */
 class UserDeletedListener implements IEventListener {
 	public function __construct(
-		private SyncService $sync,
+		private Store $store,
 		private Favorites $favorites,
 	) {
 	}
 
 	public function handle(Event $event): void {
 		if ($event instanceof UserDeletedEvent) {
-			$this->sync->forgetUser($event->getUser()->getUID());
+			$this->store->forgetUser($event->getUser()->getUID());
 			$this->favorites->forgetUser($event->getUser()->getUID());
 		}
 	}
