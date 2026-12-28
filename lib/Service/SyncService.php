@@ -170,7 +170,8 @@ class SyncService {
 
 		$base = [];
 		foreach ($state['base'] ?? [] as $path => $tagId) {
-			if (!$isPerson((string)$path)) {
+			// Without an id, the app did not add the Nextcloud tag
+			if ($tagId !== 0 && !$isPerson((string)$path)) {
 				$base[mb_strtolower((string)$path)] = (string)$path;
 			}
 		}
@@ -182,15 +183,18 @@ class SyncService {
 			static fn (string $path): bool => !$isPerson($path),
 		);
 		$inCloud = Merger::key(array_values($assigned));
-		$target = Merger::merge($base, $inFile, $inCloud);
+		// Nextcloud cannot nest tags, so it only gets those of the top level
+		$isNested = static fn (string $path): bool => str_contains($path, '/');
+		$topLevel = array_filter($inFile, static fn (string $path): bool => !$isNested($path));
+		$target = Merger::merge($base, $topLevel, $inCloud);
 
 		[$nowAssigned, $assign, $unassign] = $this->resolveTags($user, $assigned, $target);
 
 		// Remember the tags that came from the file, to remove them once they are gone there
 		$newBase = [];
 		foreach ($inFile as $key => $path) {
-			// The app also shows tags that the user may not create in Nextcloud
-			$newBase[$path] = $nowAssigned[$key] ?? 0;
+			// The app also shows nested tags, and those that the user may not create in Nextcloud
+			$newBase[$path] = isset($topLevel[$key]) ? $nowAssigned[$key] ?? 0 : 0;
 		}
 		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $people, $newBase, $assign, $unassign, $leftover): void {
 			$this->tags->change($fileId, $assign, [...$unassign, ...array_keys($leftover)]);
@@ -198,7 +202,9 @@ class SyncService {
 			$this->store->replaceLabels($fileId, $metadata->labels);
 			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, null);
 		});
-		$this->tags->deleteUnused(array_keys($leftover));
+		// Up to version 0.6, nested tags were Nextcloud tags too
+		$nested = array_filter($unassign, static fn (int $id): bool => $isNested($assigned[$id]));
+		$this->tags->deleteUnused([...array_keys($leftover), ...$nested]);
 	}
 
 	/**
