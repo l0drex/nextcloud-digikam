@@ -3,20 +3,22 @@
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>filemetadata</id>
 	<name>Metadata</name>
-	<summary>Show digiKam's tags, labels and faces in Nextcloud</summary>
-	<description><![CDATA[Reads the tags, labels and named faces that digiKam stores inside your photos. Your own tags become Nextcloud tags, people and labels get their own pages. The photos are never changed.
+	<summary>Show the tags, ratings, people and other metadata stored in your files</summary>
+	<description><![CDATA[Reads the metadata that programs such as digiKam, Lightroom or LibreOffice store inside photos, videos, documents and other files, or in sidecars next to them. Tags of the top level become Nextcloud tags. Nested tags, people, ratings, labels, titles and authors are shown in the app. The files are never changed.
 
-No face recognition runs on the server, and the digiKam database is not needed.]]></description>
+No face recognition runs on the server.]]></description>
 	<version>0.8.0</version>
 	<licence>agpl</licence>
 	<author>l0drex</author>
 	<namespace>FileMetadata</namespace>
+	<category>files</category>
 	<category>multimedia</category>
 	<bugs>https://github.com/l0drex/nextcloud-digikam/issues</bugs>
 	<dependencies>
 		<php min-version="8.2"/>
 		<lib>dom</lib>
 		<lib>mbstring</lib>
+		<lib>zip</lib>
 		<nextcloud min-version="35" max-version="35"/>
 	</dependencies>
 	<background-jobs>
