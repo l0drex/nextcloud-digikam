@@ -12,6 +12,8 @@ recognition. Other apps are optional: with Recognize, people also appear in the 
 | Rating, color label, pick label | Sections in this app |
 | Confirmed faces and the tags digiKam creates for them | People section in this app |
 
+**All images** shows every image in the photo folder, grouped by the folder it is in, also without anything from digiKam.
+
 Tags that digiKam only uses internally are ignored.
 
 ## Install
