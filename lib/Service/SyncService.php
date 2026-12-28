@@ -15,9 +15,13 @@ use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\IUser;
 use OCP\IUserManager;
+use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
 
 class SyncService {
+	private const LOCK = 'digikamsync/queue';
+
 	/** @var array<string, string>|null lower case path => path, see Store::personTags() */
 	private ?array $personTags = null;
 
@@ -29,6 +33,7 @@ class SyncService {
 		private Store $store,
 		private PhotoFile $photos,
 		private LoggerInterface $logger,
+		private ILockingProvider $locks,
 	) {
 	}
 
@@ -78,11 +83,28 @@ class SyncService {
 	}
 
 	/**
-	 * Works through the queue.
+	 * Works through the queue. Only one process does so at a time: several would
+	 * not know which person tags the others found.
 	 *
 	 * @param callable(int $fileId, ?string $error): void|null $progress
+	 * @return bool false if another process is already at it
 	 */
-	public function processQueue(int $seconds, ?string $userId = null, ?callable $progress = null): void {
+	public function processQueue(int $seconds, ?string $userId = null, ?callable $progress = null): bool {
+		try {
+			$this->locks->acquireLock(self::LOCK, ILockingProvider::LOCK_EXCLUSIVE);
+		} catch (LockedException) {
+			return false;
+		}
+		try {
+			$this->personTags = null;
+			$this->workOffQueue($seconds, $userId, $progress);
+			return true;
+		} finally {
+			$this->locks->releaseLock(self::LOCK, ILockingProvider::LOCK_EXCLUSIVE);
+		}
+	}
+
+	private function workOffQueue(int $seconds, ?string $userId, ?callable $progress): void {
 		$end = time() + $seconds;
 		$maxId = $this->store->lastQueueId();
 		while (time() < $end && ($items = $this->store->claim($maxId, $userId)) !== []) {

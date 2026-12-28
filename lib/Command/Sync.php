@@ -44,9 +44,13 @@ class Sync extends Command {
 					$output->writeln("<error>File $fileId: $error</error>");
 				}
 			};
-			$this->sync->processQueue(PHP_INT_MAX - time(), $userId, $progress);
-			// Files that the first pass queued again
-			$this->sync->processQueue(PHP_INT_MAX - time(), $userId, $progress);
+			// The second pass is for files that the first one queued again
+			foreach ([1, 2] as $_) {
+				while (!$this->sync->processQueue(PHP_INT_MAX - time(), $userId, $progress)) {
+					$output->writeln('Waiting for the background job, which is syncing right now');
+					sleep(5);
+				}
+			}
 			$output->writeln("$userId: $done files processed");
 		}
 		return $failed === 0 ? self::SUCCESS : self::FAILURE;
