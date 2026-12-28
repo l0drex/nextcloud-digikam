@@ -35,7 +35,7 @@
 				<NcFormBoxSwitch
 					:model-value="settings.favorites"
 					label="Add photos with 5 stars to my favorites"
-					description="Only for you, also in shared folders that someone else has set up. Favorites you add yourself are kept."
+					description="Only for you, also in shared folders that someone else has set up. Favorites you add yourself are kept. Photos only lists them if this folder is one of the media folders in its own settings."
 					:disabled="saving"
 					@update:model-value="save({ favorites: $event })" />
 			</NcFormBox>
