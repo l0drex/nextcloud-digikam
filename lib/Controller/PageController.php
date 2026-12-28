@@ -22,8 +22,8 @@ class PageController extends Controller {
 	#[NoCSRFRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/')]
 	public function index(): TemplateResponse {
-		Util::addScript(Application::APP_ID, 'main');
-		Util::addStyle(Application::APP_ID, 'main');
+		Util::addScript(Application::APP_ID, 'digikamsync-main');
+		Util::addStyle(Application::APP_ID, 'digikamsync-style');
 		return new TemplateResponse(Application::APP_ID, 'main');
 	}
 }
