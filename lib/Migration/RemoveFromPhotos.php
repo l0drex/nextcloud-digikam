@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Migration;
+namespace OCA\FileMetadata\Migration;
 
-use OCA\DigikamSync\Service\Favorites;
-use OCA\DigikamSync\Service\PhotosBridge;
+use OCA\FileMetadata\Service\Favorites;
+use OCA\FileMetadata\Service\PhotosBridge;
 use OCP\Migration\IOutput;
 use OCP\Migration\IRepairStep;
 

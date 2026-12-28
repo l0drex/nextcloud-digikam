@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Controller;
+namespace OCA\FileMetadata\Controller;
 
-use OCA\DigikamSync\AppInfo\Application;
-use OCA\DigikamSync\BackgroundJob\CrawlUserJob;
-use OCA\DigikamSync\Service\LibraryService;
-use OCA\DigikamSync\Service\Favorites;
-use OCA\DigikamSync\Service\PhotosBridge;
-use OCA\DigikamSync\Service\Settings;
-use OCA\DigikamSync\Service\Store;
+use OCA\FileMetadata\AppInfo\Application;
+use OCA\FileMetadata\BackgroundJob\CrawlUserJob;
+use OCA\FileMetadata\Service\LibraryService;
+use OCA\FileMetadata\Service\Favorites;
+use OCA\FileMetadata\Service\PhotosBridge;
+use OCA\FileMetadata\Service\Settings;
+use OCA\FileMetadata\Service\Store;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;

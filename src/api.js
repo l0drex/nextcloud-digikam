@@ -3,7 +3,7 @@ import { generateUrl } from '@nextcloud/router'
 
 const request = async (method, path, options = {}) => {
 	try {
-		return (await axios({ method, url: generateUrl('/apps/digikamsync/api') + path, ...options })).data
+		return (await axios({ method, url: generateUrl('/apps/filemetadata/api') + path, ...options })).data
 	} catch (error) {
 		throw new Error(error.response?.data?.message || 'The server could not complete this request.')
 	}

@@ -1,6 +1,6 @@
 <template>
-	<NcContent app-name="digikamsync">
-		<NcAppNavigation aria-label="digiKam">
+	<NcContent app-name="filemetadata">
+		<NcAppNavigation aria-label="Metadata">
 			<template #list>
 				<NcAppNavigationItem name="People" href="#" :active="view.type === 'people' || view.type === 'person'">
 					<template #icon>

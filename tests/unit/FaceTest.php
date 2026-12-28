@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use OCA\DigikamSync\Metadata\Face;
+use OCA\FileMetadata\Metadata\Face;
 use PHPUnit\Framework\TestCase;
 
 final class FaceTest extends TestCase {

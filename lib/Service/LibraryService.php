@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Service;
+namespace OCA\FileMetadata\Service;
 
-use OCA\DigikamSync\Metadata\Labels;
+use OCA\FileMetadata\Metadata\Labels;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\ICache;
@@ -25,7 +25,7 @@ class LibraryService {
 		private Store $store,
 		ICacheFactory $cacheFactory,
 	) {
-		$this->cache = $cacheFactory->createDistributed('digikamsync');
+		$this->cache = $cacheFactory->createDistributed('filemetadata');
 	}
 
 	/** @return list<array{name: string, count: int, cover: array}> */

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Service;
+namespace OCA\FileMetadata\Service;
 
-use OCA\DigikamSync\AppInfo\Application;
-use OCA\DigikamSync\Metadata\Labels;
+use OCA\FileMetadata\AppInfo\Application;
+use OCA\FileMetadata\Metadata\Labels;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IAppConfig;
 use OCP\IDBConnection;
@@ -21,7 +21,7 @@ use Psr\Log\LoggerInterface;
  */
 class Favorites {
 	private const OUTDATED = 'favorites_outdated';
-	private const TABLE = 'digikamsync_favorites';
+	private const TABLE = 'filemetadata_favorites';
 
 	public function __construct(
 		private ITagManager $tags,

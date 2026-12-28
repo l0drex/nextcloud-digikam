@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\BackgroundJob;
+namespace OCA\FileMetadata\BackgroundJob;
 
-use OCA\DigikamSync\Service\Favorites;
-use OCA\DigikamSync\Service\PhotosBridge;
-use OCA\DigikamSync\Service\SyncService;
+use OCA\FileMetadata\Service\Favorites;
+use OCA\FileMetadata\Service\PhotosBridge;
+use OCA\FileMetadata\Service\SyncService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Metadata;
+namespace OCA\FileMetadata\Metadata;
 
 /**
  * A face region: centre and size, normalised to 0..1, relative to the image as

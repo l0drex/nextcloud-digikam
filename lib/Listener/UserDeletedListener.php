@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Listener;
+namespace OCA\FileMetadata\Listener;
 
-use OCA\DigikamSync\Service\Favorites;
-use OCA\DigikamSync\Service\Store;
+use OCA\FileMetadata\Service\Favorites;
+use OCA\FileMetadata\Service\Store;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\User\Events\UserDeletedEvent;

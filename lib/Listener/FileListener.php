@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Listener;
+namespace OCA\FileMetadata\Listener;
 
-use OCA\DigikamSync\Service\PhotoFile;
-use OCA\DigikamSync\Service\Settings;
-use OCA\DigikamSync\Service\Store;
+use OCA\FileMetadata\Service\PhotoFile;
+use OCA\FileMetadata\Service\Settings;
+use OCA\FileMetadata\Service\Store;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\Files\Events\Node\NodeCreatedEvent;
@@ -52,7 +52,7 @@ class FileListener implements IEventListener {
 			}
 		} catch (\Throwable $e) {
 			// Never let an upload fail because of this app, the hourly check catches up
-			$this->logger->warning('Could not queue a file for sync', ['exception' => $e, 'app' => 'digikamsync']);
+			$this->logger->warning('Could not queue a file for sync', ['exception' => $e, 'app' => 'filemetadata']);
 		}
 	}
 }

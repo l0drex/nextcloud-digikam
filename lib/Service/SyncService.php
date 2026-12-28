@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Service;
+namespace OCA\FileMetadata\Service;
 
-use OCA\DigikamSync\Metadata\Face;
-use OCA\DigikamSync\Metadata\PhotoMetadata;
-use OCA\DigikamSync\Metadata\UnsupportedException;
-use OCA\DigikamSync\Metadata\XmpDocument;
+use OCA\FileMetadata\Metadata\Face;
+use OCA\FileMetadata\Metadata\PhotoMetadata;
+use OCA\FileMetadata\Metadata\UnsupportedException;
+use OCA\FileMetadata\Metadata\XmpDocument;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -19,7 +19,7 @@ use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
 
 class SyncService {
-	private const LOCK = 'digikamsync/queue';
+	private const LOCK = 'filemetadata/queue';
 
 	/** @var array<string, string>|null lower case path => path, see Store::personTags() */
 	private ?array $personTags = null;
@@ -119,7 +119,7 @@ class SyncService {
 				$this->store->transaction($run);
 			} catch (\Throwable $e) {
 				// One file broke the whole batch, find out which
-				$this->logger->info('Syncing files one by one', ['exception' => $e, 'app' => 'digikamsync']);
+				$this->logger->info('Syncing files one by one', ['exception' => $e, 'app' => 'filemetadata']);
 				$run();
 			}
 		}
@@ -133,7 +133,7 @@ class SyncService {
 		} catch (\Throwable $e) {
 			$error = $e->getMessage() !== '' ? $e->getMessage() : $e::class;
 			$this->logger->warning('Could not sync file {file}: {message}', [
-				'file' => $fileId, 'message' => $error, 'exception' => $e, 'app' => 'digikamsync',
+				'file' => $fileId, 'message' => $error, 'exception' => $e, 'app' => 'filemetadata',
 			]);
 			$state = $this->store->state($fileId);
 			$this->store->saveState($userId, $fileId, $state['etag'] ?? '', $state['base'] ?? [], $error);

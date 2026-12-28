@@ -1,1 +1,1 @@
-<div id="digikamsync"></div>
+<div id="filemetadata"></div>

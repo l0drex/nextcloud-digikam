@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Service;
+namespace OCA\FileMetadata\Service;
 
-use OCA\DigikamSync\Metadata\JpegFile;
-use OCA\DigikamSync\Metadata\PhotoMetadata;
-use OCA\DigikamSync\Metadata\XmpDocument;
+use OCA\FileMetadata\Metadata\JpegFile;
+use OCA\FileMetadata\Metadata\PhotoMetadata;
+use OCA\FileMetadata\Metadata\XmpDocument;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\NotFoundException;

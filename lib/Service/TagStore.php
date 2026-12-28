@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Service;
+namespace OCA\FileMetadata\Service;
 
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -109,7 +109,7 @@ class TagStore {
 		$this->tags = $this->ids = $this->paths = [];
 		$aliases = [];
 		$query = $this->db->getQueryBuilder();
-		$result = $query->select('tag_id', 'tag_name', 'path')->from('digikamsync_alias')->executeQuery();
+		$result = $query->select('tag_id', 'tag_name', 'path')->from('filemetadata_alias')->executeQuery();
 		while ($row = $result->fetch()) {
 			$aliases[(int)$row['tag_id']] = $row;
 		}
@@ -149,11 +149,11 @@ class TagStore {
 
 	private function saveAlias(int $id, string $name, string $path): void {
 		$query = $this->db->getQueryBuilder();
-		$query->delete('digikamsync_alias')
+		$query->delete('filemetadata_alias')
 			->where($query->expr()->eq('tag_id', $query->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
 			->executeStatement();
 		$query = $this->db->getQueryBuilder();
-		$query->insert('digikamsync_alias')->values([
+		$query->insert('filemetadata_alias')->values([
 			'tag_id' => $query->createNamedParameter($id, IQueryBuilder::PARAM_INT),
 			'tag_name' => $query->createNamedParameter($name),
 			'path' => $query->createNamedParameter($path),

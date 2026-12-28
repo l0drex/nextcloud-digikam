@@ -20,19 +20,19 @@ Requires Nextcloud 35. The interface has to be built, which needs [Node.js](http
 
 ```sh
 cd /path/to/nextcloud/custom_apps
-git clone -b dev https://github.com/l0drex/nextcloud-digikam.git digikamsync
-(cd digikamsync && npm ci --ignore-scripts && npm run build)
-php /path/to/nextcloud/occ app:enable digikamsync
+git clone -b dev https://github.com/l0drex/nextcloud-digikam.git filemetadata
+(cd filemetadata && npm ci --ignore-scripts && npm run build)
+php /path/to/nextcloud/occ app:enable filemetadata
 ```
 
-The directory has to be called `digikamsync`. If the server has no Node.js, build on another computer and copy the `js` and
+The directory has to be called `filemetadata`. If the server has no Node.js, build on another computer and copy the `js` and
 `css` folders. `node_modules` is only needed for building.
 
 To update, run `git pull`, build again, and then run `php occ upgrade`.
 
 Open **digiKam** in Nextcloud, go to **Settings** and choose the photo folder. The first sync runs in the background,
 which needs [cron](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/background_jobs_configuration.html).
-To run it right away, use `php occ digikamsync:sync`.
+To run it right away, use `php occ filemetadata:sync`.
 
 ### Group folders
 

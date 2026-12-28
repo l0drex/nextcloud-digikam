@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\AppInfo;
+namespace OCA\FileMetadata\AppInfo;
 
-use OCA\DigikamSync\Listener\FileListener;
-use OCA\DigikamSync\Listener\UserDeletedListener;
+use OCA\FileMetadata\Listener\FileListener;
+use OCA\FileMetadata\Listener\UserDeletedListener;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -15,7 +15,7 @@ use OCP\Files\Events\Node\NodeWrittenEvent;
 use OCP\User\Events\UserDeletedEvent;
 
 class Application extends App implements IBootstrap {
-	public const APP_ID = 'digikamsync';
+	public const APP_ID = 'filemetadata';
 
 	public function __construct() {
 		parent::__construct(self::APP_ID);

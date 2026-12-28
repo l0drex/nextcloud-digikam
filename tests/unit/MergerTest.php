@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use OCA\DigikamSync\Service\Merger;
+use OCA\FileMetadata\Service\Merger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 

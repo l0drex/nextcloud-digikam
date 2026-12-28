@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Service;
+namespace OCA\FileMetadata\Service;
 
-use OCA\DigikamSync\AppInfo\Application;
+use OCA\FileMetadata\AppInfo\Application;
 use OCP\Config\IUserConfig;
 
 class Settings {

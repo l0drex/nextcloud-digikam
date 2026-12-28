@@ -1,7 +1,7 @@
 <template>
-	<NcModal label-id="dks-photo-name" size="large" @close="$emit('close')">
+	<NcModal label-id="fmd-file-name" size="large" @close="$emit('close')">
 		<div class="viewer">
-			<h2 id="dks-photo-name">
+			<h2 id="fmd-file-name">
 				{{ photo?.name ?? 'Photo' }}
 			</h2>
 			<NcNoteCard v-if="failed" type="error" text="This photo is not available." />

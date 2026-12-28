@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Service;
+namespace OCA\FileMetadata\Service;
 
 use OCP\App\IAppManager;
 use OCP\DB\QueryBuilder\IQueryBuilder;

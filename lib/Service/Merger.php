@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\Service;
+namespace OCA\FileMetadata\Service;
 
 /**
  * Merges the tags of a file into those in Nextcloud. All arrays are lower case path => path as

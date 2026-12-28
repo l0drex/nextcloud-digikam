@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use OCA\DigikamSync\Metadata\JpegFile;
-use OCA\DigikamSync\Metadata\PhotoMetadata;
-use OCA\DigikamSync\Metadata\UnsupportedException;
+use OCA\FileMetadata\Metadata\JpegFile;
+use OCA\FileMetadata\Metadata\PhotoMetadata;
+use OCA\FileMetadata\Metadata\UnsupportedException;
 use PHPUnit\Framework\TestCase;
 
 final class JpegFileTest extends TestCase {

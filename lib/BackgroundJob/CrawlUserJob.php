@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\DigikamSync\BackgroundJob;
+namespace OCA\FileMetadata\BackgroundJob;
 
-use OCA\DigikamSync\Service\SyncService;
+use OCA\FileMetadata\Service\SyncService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\QueuedJob;
 
