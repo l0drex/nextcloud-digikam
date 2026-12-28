@@ -19,7 +19,7 @@
 			</NcFormBox>
 			<p>For a group folder, only one member needs to choose it. All members then see the people and labels in it.</p>
 			<p>The app only reads your photos. Tags, names and labels are changed in digiKam.</p>
-			<p>Tag names are visible to all users of this Nextcloud, even if they cannot see the photos.</p>
+			<p>Tags of the top level become Nextcloud tags. Their names are visible to all users of this Nextcloud, even if they cannot see the photos. Nested tags are only shown here.</p>
 		</NcAppSettingsSection>
 		<NcAppSettingsSection id="photos" name="Photos app">
 			<template #icon>
