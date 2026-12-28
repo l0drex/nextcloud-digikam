@@ -8,7 +8,7 @@ recognition. Other apps are optional: with Recognize, people also appear in the 
 
 | In digiKam | In Nextcloud |
 | --- | --- |
-| Your own tags, e.g. `Places/Cologne` | Nested tags in this app, and a Nextcloud tag with the same path for Files and other apps |
+| Your own tags, e.g. `Places/Cologne` | Nested tags in this app. Tags of the top level, e.g. `Holidays`, are also Nextcloud tags for Files and other apps |
 | Rating, color label, pick label | Sections in this app |
 | Confirmed faces and the tags digiKam creates for them | People section in this app |
 
@@ -67,13 +67,14 @@ In the metadata settings, let digiKam write tags, labels and face tags **to the 
 
 ## Good to know
 
-- Nextcloud tags are shared by the whole server. Other users can see the **names** of your tags, even if they cannot access
+- Nextcloud tags are shared by the whole server. Other users can see the **names** of your top-level tags, even if they cannot access
   the photos. People, labels and the tags in this app are only visible to users who can access the photos.
 - A tag counts as a person if it has the same name as a face on one of the photos.
 - Besides JPEG, the app reads RAW, PNG, WebP and other files, from the file itself or from a sidecar named `photo.arw.xmp`.
 - Tags that you add to photos in Nextcloud stay there, but do not reach digiKam. Tags that come from digiKam and are
   removed in Nextcloud come back when the photo changes.
-- Nextcloud limits tag names to 64 bytes. Longer paths get a shortened name, the photo keeps the full path.
+- Nextcloud cannot nest tags, so nested ones like `Places/Cologne` are only shown in this app.
+- Nextcloud limits tag names to 64 bytes. Longer names are shortened there, but not in this app.
 - Files changed directly on an external storage are found once Nextcloud has scanned them (`occ files:scan`).
 
 ## Tests
