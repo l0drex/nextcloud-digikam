@@ -176,12 +176,14 @@ check('names and labels cannot be changed', api(BOB, 'POST', '/people/rename', {
       and api(BOB, 'PUT', f'/photos/{file_id}/labels/rating', {'value': 1})[0] in (404, 405))
 
 # A person who is only tagged. The photo is synced before the app knows that this is a person.
-_, tagged_id = put(ALICE, '0.jpg', jpeg(XMP.replace('mwg-rs:Type="Face"', 'mwg-rs:Type="x"').replace('<mwg-rs:Type>Face', '<mwg-rs:Type>x').replace('Alice', 'Emil').replace('MP:RegionInfo', 'MP:Nothing')))
+# People are remembered, so every run needs a new one
+EMIL = 'Emil' + RUN
+_, tagged_id = put(ALICE, '0.jpg', jpeg(XMP.replace('mwg-rs:Type="Face"', 'mwg-rs:Type="x"').replace('<mwg-rs:Type>Face', '<mwg-rs:Type>x').replace('Alice', EMIL).replace('MP:RegionInfo', 'MP:Nothing')))
 sync()
-check('unknown people are ordinary tags at first', 'People/Emil' in tags(tagged_id), tags(tagged_id))
-put(ALICE, 'e.jpg', jpeg(XMP.replace('Alice', 'Emil')))
+check('unknown people are ordinary tags at first', 'People/' + EMIL in tags(tagged_id), tags(tagged_id))
+put(ALICE, 'e.jpg', jpeg(XMP.replace('Alice', EMIL)))
 sync()
-check('later they move to the people', 'People/Emil' not in tags(tagged_id) and tagged_id in api(READER, 'GET', '/people/photos?name=Emil')[1], tags(tagged_id))
+check('later they move to the people', 'People/' + EMIL not in tags(tagged_id) and tagged_id in api(READER, 'GET', '/people/photos?name=' + EMIL)[1], tags(tagged_id))
 # ---- background jobs and page
 put(BOB, 'c.jpg', jpeg(XMP.replace('Alice', 'Frida')))
 for job in ('CrawlJob', 'ProcessQueueJob'):
