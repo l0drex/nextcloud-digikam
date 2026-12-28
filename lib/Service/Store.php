@@ -1,0 +1,263 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\DigikamSync\Service;
+
+use OCA\DigikamSync\Metadata\Face;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IDBConnection;
+
+/** Sync state, queue and face index. */
+class Store {
+	public const RENAME = 1;
+	public const REMOVE = 2;
+
+	private const MAX_ATTEMPTS = 5;
+
+	public function __construct(
+		private IDBConnection $db,
+	) {
+	}
+
+	// ---- queue
+
+	public function enqueue(string $userId, int $fileId, bool $force = false): void {
+		if ($force) {
+			$query = $this->db->getQueryBuilder();
+			$query->update('digikamsync_queue')
+				->set('forced', $query->createNamedParameter(1, IQueryBuilder::PARAM_INT))
+				->set('attempts', $query->createNamedParameter(0, IQueryBuilder::PARAM_INT));
+			$this->whereFile($query, $userId, $fileId)->executeStatement();
+		}
+		// Not a failed insert: PostgreSQL would abort a transaction this runs in
+		$this->db->insertIgnoreConflict('digikamsync_queue', [
+			'user_id' => $userId,
+			'file_id' => $fileId,
+			'forced' => (int)$force,
+		]);
+	}
+
+	/** @return array{id: int, user_id: string, file_id: int, forced: bool}|null */
+	public function nextInQueue(int $afterId, ?string $userId = null): ?array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('id', 'user_id', 'file_id', 'forced')->from('digikamsync_queue')
+			->where($query->expr()->gt('id', $query->createNamedParameter($afterId, IQueryBuilder::PARAM_INT)))
+			->andWhere($query->expr()->lt('attempts', $query->createNamedParameter(self::MAX_ATTEMPTS, IQueryBuilder::PARAM_INT)))
+			->orderBy('id')->setMaxResults(1);
+		if ($userId !== null) {
+			$query->andWhere($query->expr()->eq('user_id', $query->createNamedParameter($userId)));
+		}
+		$row = $this->rows($query)[0] ?? null;
+		return $row === null ? null : [
+			'id' => (int)$row['id'],
+			'user_id' => (string)$row['user_id'],
+			'file_id' => (int)$row['file_id'],
+			'forced' => (bool)$row['forced'],
+		];
+	}
+
+	public function dequeue(int $id): void {
+		$query = $this->db->getQueryBuilder();
+		$query->delete('digikamsync_queue')
+			->where($query->expr()->eq('id', $query->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/** Puts a file back after a failure. It is given up after a few attempts. */
+	public function requeue(string $userId, int $fileId, bool $force, int $attempts): void {
+		if ($attempts >= self::MAX_ATTEMPTS) {
+			return;
+		}
+		$this->enqueue($userId, $fileId, $force);
+		$query = $this->db->getQueryBuilder();
+		$query->update('digikamsync_queue')->set('attempts', $query->createNamedParameter($attempts, IQueryBuilder::PARAM_INT));
+		$this->whereFile($query, $userId, $fileId)->executeStatement();
+	}
+
+	public function attempts(int $queueId): int {
+		$query = $this->db->getQueryBuilder();
+		$query->select('attempts')->from('digikamsync_queue')
+			->where($query->expr()->eq('id', $query->createNamedParameter($queueId, IQueryBuilder::PARAM_INT)));
+		return (int)($this->rows($query)[0]['attempts'] ?? 0);
+	}
+
+	// ---- state
+
+	/** @return array{user: string, etag: string, base: array<string, int>}|null base: path => tag id */
+	public function state(int $fileId): ?array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('user_id', 'etag', 'base')->from('digikamsync_state')
+			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
+		$row = $this->rows($query)[0] ?? null;
+		return $row === null ? null : [
+			'user' => (string)$row['user_id'],
+			'etag' => (string)$row['etag'],
+			'base' => json_decode($row['base'], true, 512, JSON_THROW_ON_ERROR),
+		];
+	}
+
+	/** @param array<string, int> $base */
+	public function saveState(string $userId, int $fileId, string $etag, array $base, ?string $error): void {
+		$json = json_encode((object)$base, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+		if ($this->state($fileId) === null) {
+			$query = $this->db->getQueryBuilder();
+			$query->insert('digikamsync_state')->values([
+				'user_id' => $query->createNamedParameter($userId),
+				'file_id' => $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT),
+				'etag' => $query->createNamedParameter($etag),
+				'base' => $query->createNamedParameter($json),
+				'error' => $query->createNamedParameter($error),
+			])->executeStatement();
+			return;
+		}
+		$query = $this->db->getQueryBuilder();
+		$query->update('digikamsync_state')
+			->set('user_id', $query->createNamedParameter($userId))
+			->set('etag', $query->createNamedParameter($etag))
+			->set('base', $query->createNamedParameter($json))
+			->set('error', $query->createNamedParameter($error))
+			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/** @return array<int, array{user: string, etag: string}> by file id */
+	public function etags(): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('file_id', 'user_id', 'etag')->from('digikamsync_state');
+		$result = [];
+		foreach ($this->rows($query) as $row) {
+			$result[(int)$row['file_id']] = ['user' => (string)$row['user_id'], 'etag' => (string)$row['etag']];
+		}
+		return $result;
+	}
+
+	/** Forget what was synced. The next sync then only adds and never removes tags. */
+	public function resetState(string $userId): void {
+		$query = $this->db->getQueryBuilder();
+		$query->update('digikamsync_state')
+			->set('etag', $query->createNamedParameter(''))
+			->set('base', $query->createNamedParameter('{}'))
+			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
+			->executeStatement();
+	}
+
+	/** Only if the file is synced with this user's settings, others may still have access */
+	public function forgetFile(string $userId, int $fileId): void {
+		if (($this->state($fileId)['user'] ?? null) !== $userId) {
+			return;
+		}
+		foreach (['digikamsync_state', 'digikamsync_faces'] as $table) {
+			$query = $this->db->getQueryBuilder();
+			$query->delete($table)
+				->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+				->executeStatement();
+		}
+	}
+
+	public function forgetUser(string $userId): void {
+		$query = $this->db->getQueryBuilder();
+		$query->select('file_id')->from('digikamsync_state')
+			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)));
+		foreach ($this->rows($query) as $row) {
+			$this->forgetFile($userId, (int)$row['file_id']);
+		}
+		$query = $this->db->getQueryBuilder();
+		$query->delete('digikamsync_queue')
+			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
+			->executeStatement();
+	}
+
+	/** @return array{synced: int, queued: int, failed: int, errors: list<array{fileId: int, message: string}>} */
+	public function status(string $userId): array {
+		$count = function (string $table, bool $failed = false) use ($userId): int {
+			$query = $this->db->getQueryBuilder();
+			$query->select($query->func()->count('*', 'count'))->from($table)
+				->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)));
+			if ($failed) {
+				$query->andWhere($query->expr()->isNotNull('error'));
+			}
+			return (int)$this->rows($query)[0]['count'];
+		};
+		$query = $this->db->getQueryBuilder();
+		$query->select('file_id', 'error')->from('digikamsync_state')
+			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
+			->andWhere($query->expr()->isNotNull('error'))
+			->orderBy('id', 'DESC')->setMaxResults(20);
+		return [
+			'synced' => $count('digikamsync_state'),
+			'queued' => $count('digikamsync_queue'),
+			'failed' => $count('digikamsync_state', true),
+			'errors' => array_map(static fn (array $row): array => [
+				'fileId' => (int)$row['file_id'], 'message' => (string)$row['error'],
+			], $this->rows($query)),
+		];
+	}
+
+	// ---- faces
+
+	/** @return list<array{id: int, fileId: int, face: Face, orientation: int, pending: int, newName: string}> */
+	public function faces(?int $fileId = null): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('*')->from('digikamsync_faces')->orderBy('id');
+		if ($fileId !== null) {
+			$query->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
+		}
+		return array_map(static fn (array $row): array => [
+			'id' => (int)$row['id'],
+			'fileId' => (int)$row['file_id'],
+			'face' => new Face((string)$row['name'], (float)$row['x'], (float)$row['y'], (float)$row['w'], (float)$row['h']),
+			'orientation' => (int)$row['orientation'],
+			'pending' => (int)$row['pending'],
+			'newName' => (string)$row['new_name'],
+		], $this->rows($query));
+	}
+
+	/** @param list<Face> $faces */
+	public function replaceFaces(int $fileId, array $faces, int $orientation): void {
+		$this->db->beginTransaction();
+		try {
+			$query = $this->db->getQueryBuilder();
+			$query->delete('digikamsync_faces')
+				->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+				->executeStatement();
+			foreach ($faces as $face) {
+				$query = $this->db->getQueryBuilder();
+				$query->insert('digikamsync_faces')->values([
+					'file_id' => $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT),
+					'name' => $query->createNamedParameter(mb_substr($face->name, 0, 255)),
+					'x' => $query->createNamedParameter($face->x),
+					'y' => $query->createNamedParameter($face->y),
+					'w' => $query->createNamedParameter($face->w),
+					'h' => $query->createNamedParameter($face->h),
+					'orientation' => $query->createNamedParameter($orientation, IQueryBuilder::PARAM_INT),
+				])->executeStatement();
+			}
+			$this->db->commit();
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+	}
+
+	public function setPending(int $faceId, int $pending, string $name = ''): void {
+		$query = $this->db->getQueryBuilder();
+		$query->update('digikamsync_faces')
+			->set('pending', $query->createNamedParameter($pending, IQueryBuilder::PARAM_INT))
+			->set('new_name', $query->createNamedParameter($name))
+			->where($query->expr()->eq('id', $query->createNamedParameter($faceId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	private function whereFile(IQueryBuilder $query, string $userId, int $fileId): IQueryBuilder {
+		return $query->where($query->expr()->eq('user_id', $query->createNamedParameter($userId)))
+			->andWhere($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
+	}
+
+	private function rows(IQueryBuilder $query): array {
+		$result = $query->executeQuery();
+		$rows = $result->fetchAll();
+		$result->closeCursor();
+		return $rows;
+	}
+}
