@@ -8,6 +8,7 @@ use OCA\DigikamSync\AppInfo\Application;
 use OCA\DigikamSync\BackgroundJob\CrawlUserJob;
 use OCA\DigikamSync\Metadata\Labels;
 use OCA\DigikamSync\Service\LibraryService;
+use OCA\DigikamSync\Service\PhotosBridge;
 use OCA\DigikamSync\Service\Settings;
 use OCA\DigikamSync\Service\Store;
 use OCP\AppFramework\Controller;
@@ -28,6 +29,7 @@ class ApiController extends Controller {
 		private Settings $settings,
 		private Store $store,
 		private LibraryService $library,
+		private PhotosBridge $photos,
 		private IRootFolder $root,
 		private IJobList $jobs,
 	) {
@@ -40,13 +42,15 @@ class ApiController extends Controller {
 		return new JSONResponse([
 			'folder' => $this->settings->folder($this->userId),
 			'writeBack' => $this->settings->writeBack($this->userId),
+			'photosApp' => $this->settings->photosApp($this->userId),
+			'photosAppProblem' => $this->photos->problem(),
 			'status' => $this->store->status($this->userId),
 		]);
 	}
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'PUT', url: '/api/settings')]
-	public function saveSettings(string $folder, bool $writeBack): JSONResponse {
+	public function saveSettings(string $folder, bool $writeBack, bool $photosApp = false): JSONResponse {
 		$folder = trim($folder, "/ \t");
 		if ($folder !== '') {
 			try {
@@ -60,7 +64,8 @@ class ApiController extends Controller {
 			$folder = '/' . $folder;
 		}
 		$changed = $writeBack !== $this->settings->writeBack($this->userId);
-		$this->settings->save($this->userId, $folder, $writeBack);
+		$this->settings->save($this->userId, $folder, $writeBack, $photosApp);
+		$this->photos->markOutdated();
 		if ($folder === '') {
 			$this->store->forgetUser($this->userId);
 		} else {
@@ -125,7 +130,7 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'POST', url: '/api/people/rename')]
 	public function rename(string $name, string $newName): JSONResponse {
 		$newName = trim($newName);
-		if (!$this->validName($newName)) {
+		if (!LibraryService::isValidName($newName)) {
 			return $this->error('This name cannot be used');
 		}
 		$changed = $this->library->rename($this->userId, $name, $newName);
@@ -138,7 +143,7 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'PUT', url: '/api/photos/{fileId}/faces/{faceId}', requirements: ['fileId' => '\d+', 'faceId' => '\d+'])]
 	public function changeFace(int $fileId, int $faceId, string $name): JSONResponse {
 		$name = trim($name);
-		if (!$this->validName($name)) {
+		if (!LibraryService::isValidName($name)) {
 			return $this->error('This name cannot be used');
 		}
 		return $this->applyFace($fileId, $faceId, $name);
@@ -154,11 +159,6 @@ class ApiController extends Controller {
 		return $this->library->changeFace($this->userId, $fileId, $faceId, $name)
 			? new JSONResponse($this->library->photo($this->userId, $fileId))
 			: $this->error('You cannot change this photo', Http::STATUS_FORBIDDEN);
-	}
-
-	/** "/" and "|" separate the levels of a tag inside the photo */
-	private function validName(string $name): bool {
-		return $name !== '' && mb_strlen($name) <= 200 && !preg_match('#[/|\x00-\x1F]#u', $name) && mb_check_encoding($name, 'UTF-8');
 	}
 
 	private function error(string $message, int $status = Http::STATUS_BAD_REQUEST): JSONResponse {

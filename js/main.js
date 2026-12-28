@@ -226,6 +226,12 @@
 		const settings = await api('GET', '/settings')
 		const folder = el('input', { type: 'text', id: 'dks-folder', value: settings.folder, placeholder: '/Photos' })
 		const writeBack = el('input', { type: 'checkbox', id: 'dks-write', checked: settings.writeBack, className: 'checkbox' })
+		const photosApp = el('input', { type: 'checkbox', id: 'dks-photos', checked: settings.photosApp, className: 'checkbox' })
+		const photosHint = {
+			'': 'Everyone who can access the photos sees the people there too. New people can take a few minutes to appear.',
+			'not-installed': 'This needs the Recognize app. It only has to be enabled, its face recognition can stay off.',
+			'recognition-on': 'This is paused because face recognition is on in the Recognize app. Otherwise faces would appear twice.',
+		}[settings.photosAppProblem]
 		const status = el('div')
 		const act = async (action, text) => {
 			try {
@@ -242,7 +248,7 @@
 				className: 'dks-settings',
 				onsubmit: (event) => {
 					event.preventDefault()
-					act(() => api('PUT', '/settings', { folder: folder.value, writeBack: writeBack.checked }),
+					act(() => api('PUT', '/settings', { folder: folder.value, writeBack: writeBack.checked, photosApp: photosApp.checked }),
 						'Saved. The sync starts with the next background job.')
 				},
 			},
@@ -250,6 +256,8 @@
 			message('For a group folder, only one member needs to choose it. All members then see the people and labels in it. Leave empty to turn the sync off.'),
 			el('div', {}, writeBack, el('label', { htmlFor: 'dks-write' }, 'Write changes from Nextcloud into the photos')),
 			message('Off: digiKam decides, Nextcloud only shows its data. On: tags, names and labels that anyone with write access changes in Nextcloud are saved inside the JPEG files. Keep a backup.'),
+			el('div', {}, photosApp, el('label', { htmlFor: 'dks-photos' }, 'Show people in the Photos app')),
+			message(photosHint),
 			message('Tag names are visible to all users of this Nextcloud, even if they cannot see the photos.'),
 			el('div', { className: 'dks-row' },
 				el('button', { type: 'submit', className: 'primary' }, 'Save'),
