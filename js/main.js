@@ -35,6 +35,16 @@
 		return node
 	}
 
+	/** Opens a dialog that closes with Escape or a click next to it, and then goes away */
+	function openPopup(dialog) {
+		dialog.addEventListener('click', (event) => event.target === dialog && dialog.close())
+		// Browsers do this on their own, unless a script of the page handles the key first
+		dialog.addEventListener('keydown', (event) => event.key === 'Escape' && dialog.close())
+		dialog.addEventListener('close', () => dialog.remove())
+		document.body.append(dialog)
+		dialog.showModal()
+	}
+
 	const preview = (fileId, size) => OC.generateUrl('/core/preview') + `?fileId=${fileId}&x=${size}&y=${size}&a=1`
 	const displayName = (name) => name || 'Unnamed'
 
@@ -113,7 +123,7 @@
 			el('div', { className: 'dks-nav-list' },
 				el('ul', {}, navEntry('', people.length, 'People')),
 				...Object.keys(LABELS).flatMap((kind) => navSection(kind, labels[kind]))),
-			el('button', { onclick: settingsView }, 'Settings'),
+			el('button', { onclick: settingsDialog }, 'Settings'),
 		)
 		return people
 	}
@@ -163,7 +173,6 @@
 
 	async function photoView(fileId) {
 		const dialog = el('dialog', { className: 'dks-viewer' })
-		dialog.addEventListener('close', () => dialog.remove())
 		const close = el('button', { onclick: () => dialog.close() }, 'Close')
 		try {
 			const photo = await api('GET', '/photos/' + fileId)
@@ -189,53 +198,79 @@
 		} catch (error) {
 			dialog.append(message('This photo is not available.', true), close)
 		}
-		document.body.append(dialog)
-		dialog.showModal()
+		openPopup(dialog)
 	}
 
-	async function settingsView() {
-		const settings = await api('GET', '/settings')
-		const folder = el('input', { type: 'text', id: 'dks-folder', value: settings.folder, placeholder: '/Photos' })
-		const photosApp = el('input', { type: 'checkbox', id: 'dks-photos', checked: settings.photosApp, className: 'checkbox' })
-		const photosHint = {
-			'': 'Everyone who can access the photos sees the people there too. New people can take a few minutes to appear.',
-			'not-installed': 'This needs the Recognize app. It only has to be enabled, its face recognition can stay off.',
-			'recognition-on': 'This is paused because face recognition is on in the Recognize app. Otherwise faces would appear twice.',
-		}[settings.photosAppProblem]
+	/** A popup with its sections listed on the left, like the settings of the Files app */
+	async function settingsDialog() {
+		const dialog = el('dialog', { className: 'dks-settings', 'aria-labelledby': 'dks-settings-title' })
 		const status = el('div')
 		const act = async (action, text) => {
 			try {
 				await action()
 				status.replaceChildren(message(text))
+				return true
 			} catch (error) {
 				status.replaceChildren(message(error.message, true))
+				return false
 			}
 		}
-		const { synced, queued, failed, errors } = settings.status
-		show(
-			el('div', { className: 'dks-row' }, el('a', { className: 'button', href: '#' }, 'Back'), el('h2', {}, 'Settings')),
-			el('form', {
-				className: 'dks-settings',
-				onsubmit: (event) => {
-					event.preventDefault()
-					act(() => api('PUT', '/settings', { folder: folder.value, photosApp: photosApp.checked }),
-						'Saved. The sync starts with the next background job.')
-				},
-			},
-			el('label', { htmlFor: 'dks-folder' }, 'Photo folder'), folder,
-			message('For a group folder, only one member needs to choose it. All members then see the people and labels in it. Leave empty to turn the sync off.'),
-			message('The app only reads your photos. Tags, names and labels are changed in digiKam.'),
-			el('div', {}, photosApp, el('label', { htmlFor: 'dks-photos' }, 'Show people in the Photos app')),
-			message(photosHint),
-			message('Tag names are visible to all users of this Nextcloud, even if they cannot see the photos.'),
-			el('div', { className: 'dks-row' },
-				el('button', { type: 'submit', className: 'primary' }, 'Save'),
-				el('button', { type: 'button', onclick: () => act(() => api('POST', '/sync'), 'The sync starts with the next background job.') }, 'Sync now'))),
+		const section = (title, ...children) => el('section', {}, el('h3', {}, title), ...children)
+		let sections
+		try {
+			const settings = await api('GET', '/settings')
+			const folder = el('input', { type: 'text', id: 'dks-folder', value: settings.folder, placeholder: '/Photos' })
+			const photosApp = el('input', { type: 'checkbox', id: 'dks-photos', checked: settings.photosApp, className: 'checkbox' })
+			let savedFolder = settings.folder
+			const { synced, queued, failed, errors } = settings.status
+			sections = [
+				section('Photo folder',
+					el('form', {
+						className: 'dks-row',
+						onsubmit: async (event) => {
+							event.preventDefault()
+							const value = folder.value
+							if (await act(() => api('PUT', '/settings', { folder: value, photosApp: photosApp.checked }), 'Saved. The sync starts with the next background job.')) {
+								savedFolder = value
+							}
+						},
+					}, folder, el('button', { type: 'submit', className: 'primary' }, 'Save')),
+					message('For a group folder, only one member needs to choose it. All members then see the people and labels in it. Leave empty to turn the sync off.'),
+					message('The app only reads your photos. Tags, names and labels are changed in digiKam.'),
+					message('Tag names are visible to all users of this Nextcloud, even if they cannot see the photos.')),
+				section('Photos app',
+					el('div', {}, photosApp, el('label', { htmlFor: 'dks-photos' }, 'Show people in the Photos app')),
+					message({
+						'': 'Everyone who can access the photos sees the people there too. New people can take a few minutes to appear.',
+						'not-installed': 'This needs the Recognize app. It only has to be enabled, its face recognition can stay off.',
+						'recognition-on': 'This is paused because face recognition is on in the Recognize app. Otherwise faces would appear twice.',
+					}[settings.photosAppProblem])),
+				section('Sync',
+					message(`${synced} files synced, ${queued} waiting, ${failed} with problems`),
+					el('button', { onclick: () => act(() => api('POST', '/sync'), 'The sync starts with the next background job.') }, 'Sync now'),
+					el('ul', {}, ...errors.map((error) => el('li', {},
+						el('a', { href: OC.generateUrl('/f/' + error.fileId) }, `File ${error.fileId}`), `: ${error.message}`)))),
+			]
+			folder.setAttribute('aria-label', 'Photo folder')
+			photosApp.addEventListener('change', async () => {
+				if (!await act(() => api('PUT', '/settings', { folder: savedFolder, photosApp: photosApp.checked }), 'Saved.')) {
+					photosApp.checked = !photosApp.checked
+				}
+			})
+		} catch (error) {
+			sections = [message(error.message, true)]
+		}
+		dialog.append(
+			el('div', { className: 'dks-row dks-settings-header' },
+				el('h2', { id: 'dks-settings-title' }, 'digiKam settings'),
+				el('button', { 'aria-label': 'Close', title: 'Close', onclick: () => dialog.close() }, '✕')),
+			el('div', { className: 'dks-settings-body' },
+				el('ul', {}, ...sections.filter((s) => s.tagName === 'SECTION').map((s) => el('li', {},
+					el('button', { onclick: () => s.scrollIntoView({ behavior: 'smooth' }) }, s.firstChild.textContent)))),
+				el('div', { className: 'dks-settings-content' }, ...sections)),
 			status,
-			message(`${synced} files synced, ${queued} waiting, ${failed} with problems`),
-			el('ul', {}, ...errors.map((error) => el('li', {},
-				el('a', { href: OC.generateUrl('/f/' + error.fileId) }, `File ${error.fileId}`), `: ${error.message}`))),
 		)
+		openPopup(dialog)
 	}
 
 	async function route() {
