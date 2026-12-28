@@ -32,11 +32,16 @@ class Version000200Date20261228140000 extends SimpleMigrationStep {
 		$table->setPrimaryKey(['id']);
 		$table->addUniqueIndex(['file_id'], 'dks_labels_file');
 
+		$table = $schema->getTable('digikamsync_faces');
+		// The digiKam tag of this person. Rows without a size are people who are
+		// tagged on the photo, but have no face region.
+		$table->addColumn('tag_path', Types::TEXT, ['notnull' => false]);
+
 		return $schema;
 	}
 
 	public function postSchemaChange(IOutput $output, Closure $schemaClosure, array $options): void {
-		// Read all photos again, their labels are not stored yet
+		// Read all photos again, their labels and person tags are not stored yet
 		$query = $this->db->getQueryBuilder();
 		$query->update('digikamsync_state')->set('etag', $query->createNamedParameter(''))->executeStatement();
 	}

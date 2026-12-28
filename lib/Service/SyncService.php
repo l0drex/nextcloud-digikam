@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\DigikamSync\Service;
 
+use OCA\DigikamSync\Metadata\Face;
 use OCA\DigikamSync\Metadata\MetadataChange;
 use OCA\DigikamSync\Metadata\PhotoMetadata;
 use OCA\DigikamSync\Metadata\UnsupportedException;
@@ -17,6 +18,9 @@ use OCP\IUserManager;
 use Psr\Log\LoggerInterface;
 
 class SyncService {
+	/** @var array<string, string>|null lower case path => path, see Store::personTags() */
+	private ?array $personTags = null;
+
 	public function __construct(
 		private IRootFolder $root,
 		private IUserManager $users,
@@ -147,25 +151,31 @@ class SyncService {
 			return;
 		}
 
+		// digiKam creates a tag for every person. Those are shown as people, not as tags.
+		$people = $this->people($metadata);
+		$this->learn($userId, $people);
+		$isPerson = fn (string $path): bool => isset($this->personTags[mb_strtolower($path)]);
+
 		$base = [];
 		foreach ($state['base'] ?? [] as $path => $tagId) {
 			// A tag deleted from Nextcloud as a whole must not empty the photos. It comes back.
-			if ($this->tags->exists($tagId)) {
+			if ($this->tags->exists($tagId) && !$isPerson((string)$path)) {
 				$base[mb_strtolower((string)$path)] = (string)$path;
 			}
 		}
-		$inFile = Merger::key($metadata->tags);
-		$assigned = $this->tags->assigned($fileId, $user);
+		$inFile = $this->customTags($metadata);
+		$assigned = array_filter($this->tags->assigned($fileId, $user), static fn (string $path): bool => !$isPerson($path));
 		$inCloud = Merger::key(array_values($assigned));
 		$target = Merger::merge($base, $inFile, $inCloud, $twoWay);
 
 		if ($twoWay) {
-			$faces = $this->pendingFaces($fileId, $metadata);
-			$target = $this->applyFaceTags($faces, $metadata, $target);
+			$faces = $this->pendingFaces($fileId, $people);
+			[$addPeople, $removePeople] = $this->changePersonTags($faces, $people);
 			$change = new MetadataChange(
-				array_values(array_diff_key($target, $inFile)),
-				array_values(array_diff_key($inFile, $target)),
-				$faces,
+				[...array_values(array_diff_key($target, $inFile)), ...$addPeople],
+				[...array_values(array_diff_key($inFile, $target)), ...$removePeople],
+				// People without a region only have a tag
+				array_values(array_filter($faces, static fn (array $f): bool => $f[0]->w > 0)),
 				$this->store->pendingLabels($fileId, $metadata->labels),
 			);
 			if (!$change->isEmpty()) {
@@ -173,7 +183,9 @@ class SyncService {
 					try {
 						$metadata = $this->photos->write($file, $change);
 						$file = $this->folder($userId)?->getFirstNodeById($fileId) ?? $file;
-						$inFile = Merger::key($metadata->tags);
+						$people = $this->people($metadata);
+						$this->learn($userId, $people);
+						$inFile = $this->customTags($metadata);
 					} catch (UnsupportedException $e) {
 						$error = $e->getMessage();
 					}
@@ -195,9 +207,9 @@ class SyncService {
 				$newBase[$path] = $this->baseId($state['base'] ?? [], (string)$key);
 			}
 		}
-		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $newBase, $error, $assign, $unassign): void {
+		$this->store->transaction(function () use ($userId, $fileId, $file, $metadata, $people, $newBase, $error, $assign, $unassign): void {
 			$this->tags->change($fileId, $assign, $unassign);
-			$this->store->replaceFaces($fileId, $metadata->faces, $metadata->orientation);
+			$this->store->replaceFaces($fileId, $people, $metadata->orientation);
 			$this->store->replaceLabels($fileId, $metadata->labels);
 			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, $error);
 		});
@@ -239,14 +251,76 @@ class SyncService {
 		throw new \LogicException('Tag is not part of the last sync');
 	}
 
-	/** @return list<array{0: \OCA\DigikamSync\Metadata\Face, 1: string}> edits whose region is still in the file */
-	private function pendingFaces(int $fileId, PhotoMetadata $metadata): array {
+	/** @return array<string, string> the tags of a photo without its people */
+	private function customTags(PhotoMetadata $metadata): array {
+		return array_diff_key(Merger::key($metadata->tags), $this->personTags());
+	}
+
+	/**
+	 * The faces on a photo with the tags digiKam gave them, and people who are
+	 * tagged without a face region.
+	 *
+	 * @return list<array{0: Face, 1: string|null}>
+	 */
+	private function people(PhotoMetadata $metadata): array {
+		$tags = Merger::key($metadata->tags);
+		$known = array_intersect_key($tags, $this->personTags());
+		$result = $used = [];
+		foreach ($metadata->faces as $face) {
+			$path = null;
+			// A place can be called like a person, so look at known person tags first
+			foreach ($face->name === '' ? [] : $known + $tags as $key => $candidate) {
+				if (mb_strtolower(XmpDocument::leaf($candidate)) === mb_strtolower($face->name)) {
+					$path = $candidate;
+					$used[$key] = true;
+					break;
+				}
+			}
+			$result[] = [$face, $path];
+		}
+		foreach (array_diff_key($known, $used) as $path) {
+			$result[] = [new Face(XmpDocument::leaf($path), 0, 0, 0, 0), $path];
+		}
+		return $result;
+	}
+
+	/** @return array<string, string> */
+	private function personTags(): array {
+		return $this->personTags ??= $this->store->personTags();
+	}
+
+	/**
+	 * Remembers person tags. If one was taken for a custom tag so far, the photos
+	 * that have it are synced again.
+	 *
+	 * @param list<array{0: Face, 1: string|null}> $people
+	 */
+	private function learn(string $userId, array $people): void {
+		foreach ($people as [, $path]) {
+			$key = $path === null ? '' : mb_strtolower($path);
+			if ($path === null || isset($this->personTags()[$key])) {
+				continue;
+			}
+			$this->personTags[$key] = $path;
+			foreach ($this->tags->files($path) as $fileId) {
+				if ($this->store->state($fileId) !== null) {
+					$this->store->enqueue($userId, $fileId, true);
+				}
+			}
+		}
+	}
+
+	/**
+	 * @param list<array{0: Face, 1: string|null}> $people
+	 * @return list<array{0: Face, 1: string}> edits of people who are still on the photo, with the new name
+	 */
+	private function pendingFaces(int $fileId, array $people): array {
 		$changes = [];
 		foreach ($this->store->faces($fileId) as $row) {
 			if ($row['pending'] === 0) {
 				continue;
 			}
-			foreach ($metadata->faces as $face) {
+			foreach ($people as [$face]) {
 				if ($face->name === $row['face']->name && $face->sameRegion($row['face'])) {
 					$changes[] = [$face, $row['pending'] === Store::REMOVE ? '' : $row['newName']];
 					break;
@@ -257,59 +331,44 @@ class SyncService {
 	}
 
 	/**
-	 * digiKam also tags a photo with the people on it, so the tags follow the faces.
+	 * The person tags have to follow the names.
 	 *
-	 * @param list<array{0: \OCA\DigikamSync\Metadata\Face, 1: string}> $changes
-	 * @param array<string, string> $target
-	 * @return array<string, string>
+	 * @param list<array{0: Face, 1: string}> $changes
+	 * @param list<array{0: Face, 1: string|null}> $people
+	 * @return array{0: list<string>, 1: list<string>} tags to add and to remove
 	 */
-	private function applyFaceTags(array $changes, PhotoMetadata $metadata, array $target): array {
-		if ($changes === []) {
-			return $target;
-		}
-		$remaining = [];
-		foreach ($metadata->faces as $face) {
+	private function changePersonTags(array $changes, array $people): array {
+		$before = $after = [];
+		foreach ($people as [$face, $path]) {
 			$name = $face->name;
 			foreach ($changes as [$changed, $newName]) {
 				if ($changed === $face) {
-					$name = $newName;
-				}
-			}
-			$remaining[] = mb_strtolower($name);
-		}
-		foreach ($changes as [$face, $newName]) {
-			$oldPath = null;
-			if ($face->name !== '') {
-				foreach ($target as $key => $path) {
-					if (mb_strtolower(XmpDocument::leaf($path)) === mb_strtolower($face->name)) {
-						$oldPath = $path;
-						if (!in_array(mb_strtolower($face->name), $remaining, true)) {
-							unset($target[$key]);
-						}
-						break;
+					if ($newName !== '') {
+						$new = $this->personTag($newName, $path);
+						$after[mb_strtolower($new)] = $new;
 					}
+					$name = null;
 				}
 			}
-			if ($newName === '') {
-				continue;
+			if ($path !== null) {
+				$before[mb_strtolower($path)] = $path;
+				if ($name !== null) {
+					$after[mb_strtolower($path)] = $path;
+				}
 			}
-			$newPath = $this->tags->findByLeaf($newName);
-			if ($newPath === null) {
-				$sibling = $oldPath ?? $this->anyPersonPath($metadata);
-				$parent = $sibling !== null && str_contains($sibling, '/') ? substr($sibling, 0, (int)strrpos($sibling, '/')) : 'People';
-				$newPath = $parent . '/' . $newName;
-			}
-			$target[mb_strtolower($newPath)] ??= $newPath;
 		}
-		return $target;
+		return [array_values(array_diff_key($after, $before)), array_values(array_diff_key($before, $after))];
 	}
 
-	private function anyPersonPath(PhotoMetadata $metadata): ?string {
-		foreach ($metadata->faces as $face) {
-			if ($face->name !== '' && ($path = $this->tags->findByLeaf($face->name)) !== null) {
+	/** The person's tag, or a new one next to the other people */
+	private function personTag(string $name, ?string $sibling): string {
+		foreach ($this->personTags() as $path) {
+			if (mb_strtolower(XmpDocument::leaf($path)) === mb_strtolower($name)) {
 				return $path;
 			}
 		}
-		return null;
+		$sibling ??= array_values($this->personTags())[0] ?? 'People/';
+		$slash = strrpos($sibling, '/');
+		return $slash === false ? $name : substr($sibling, 0, $slash + 1) . $name;
 	}
 }

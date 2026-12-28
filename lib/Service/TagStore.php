@@ -104,16 +104,11 @@ class TagStore {
 		}
 	}
 
-	/** Full path of the known tag for a person, e.g. "Alice" => "People/Alice" */
-	public function findByLeaf(string $leaf): ?string {
+	/** @return list<int> files that have this tag */
+	public function files(string $path): array {
 		$this->load();
-		$leaf = mb_strtolower($leaf);
-		foreach ($this->ids as $key => $id) {
-			if (str_ends_with((string)$key, '/' . $leaf)) {
-				return $this->paths[$id];
-			}
-		}
-		return null;
+		$id = $this->ids[mb_strtolower($path)] ?? null;
+		return $id === null ? [] : array_map('intval', $this->mapper->getObjectIdsForTags((string)$id, 'files'));
 	}
 
 	private function usable(ISystemTag $tag, IUser $user): bool {

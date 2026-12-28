@@ -265,14 +265,14 @@ class Store {
 		], $this->rows($query));
 	}
 
-	/** @param list<Face> $faces */
+	/** @param list<array{0: Face, 1: string|null}> $faces with the tag path of the person */
 	public function replaceFaces(int $fileId, array $faces, int $orientation): void {
 		$this->transaction(function () use ($fileId, $faces, $orientation): void {
 			$query = $this->db->getQueryBuilder();
 			$query->delete('digikamsync_faces')
 				->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
 				->executeStatement();
-			foreach ($faces as $face) {
+			foreach ($faces as [$face, $tagPath]) {
 				$query = $this->db->getQueryBuilder();
 				$query->insert('digikamsync_faces')->values([
 					'file_id' => $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT),
@@ -282,9 +282,19 @@ class Store {
 					'w' => $query->createNamedParameter($face->w),
 					'h' => $query->createNamedParameter($face->h),
 					'orientation' => $query->createNamedParameter($orientation, IQueryBuilder::PARAM_INT),
+					'tag_path' => $query->createNamedParameter($tagPath),
 				])->executeStatement();
 			}
 		});
+	}
+
+	/** @return array<string, string> lower case path => path, tags that digiKam gave to a face */
+	public function personTags(): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('tag_path')->from('digikamsync_faces')
+			->where($query->expr()->isNotNull('tag_path'))
+			->andWhere($query->expr()->gt('w', $query->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+		return Merger::key(array_column($this->rows($query), 'tag_path'));
 	}
 
 	public function setPending(int $faceId, int $pending, string $name = ''): void {

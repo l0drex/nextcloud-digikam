@@ -53,6 +53,8 @@
 		const image = el('img', { alt: '', loading: 'lazy' })
 		image.addEventListener('load', () => {
 			const ratio = image.naturalWidth / image.naturalHeight
+			// Tagged without a face region: show the whole photo
+			face = face.w > 0 ? face : { x: 0, y: 0, w: 1, h: 1 }
 			// Side of the visible square, as a share of the image width
 			const side = Math.min(Math.max(face.w, face.h / ratio) * 1.5, 1, 1 / ratio)
 			const clamp = (value, max) => Math.min(Math.max(value, 0), Math.max(max, 0))
@@ -187,7 +189,7 @@
 					el('button', { onclick: () => dialog.close() }, 'Close')),
 				el('div', { className: 'dks-stage' },
 					el('img', { src: preview(fileId, 2048), alt: photo.name }),
-					...photo.faces.map((face) => el('span', {
+					...photo.faces.filter((face) => face.w > 0).map((face) => el('span', {
 						className: 'dks-box',
 						title: displayName(face.name),
 						style: { left: face.x * 100 + '%', top: face.y * 100 + '%', width: face.w * 100 + '%', height: face.h * 100 + '%' },
