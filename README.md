@@ -56,6 +56,9 @@ its faces from Photos. The same happens if you turn the setting off or remove th
 themselves. If a photo loses its fifth star, it is no longer a favorite. Favorites that you add yourself are kept, and one
 that you remove does not come back. They also show up as favorites in Files.
 
+Photos only lists favorites from its own media folders, which is just `/Photos` at first. Add your photo folder in the
+settings of the Photos app if it has another name. People are shown either way.
+
 Memories only shows people while face recognition is on, so it cannot show them this way.
 
 ### digiKam
