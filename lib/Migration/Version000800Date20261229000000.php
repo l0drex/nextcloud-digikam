@@ -23,8 +23,6 @@ class Version000800Date20261229000000 extends SimpleMigrationStep {
 		$table->addColumn('file_id', Types::BIGINT, ['notnull' => true]);
 		$table->addColumn('etag', Types::STRING, ['notnull' => false, 'length' => 40]);
 		$table->addColumn('base', Types::TEXT, ['notnull' => true]);
-		// Whether Nextcloud's own metadata storage has something from this app
-		$table->addColumn('details', Types::SMALLINT, ['notnull' => true, 'default' => 0]);
 		$table->addColumn('error', Types::TEXT, ['notnull' => false]);
 		$table->setPrimaryKey(['id']);
 		$table->addUniqueIndex(['file_id'], 'fmd_state_file');

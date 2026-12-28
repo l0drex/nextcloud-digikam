@@ -77,7 +77,7 @@ class TakeOverDigikamSync implements IRepairStep {
 					$values[$column] = $insert->createNamedParameter($row[$column] ?? null);
 				}
 				if ($name === 'state') {
-					// Have every file read again, this version stores more about it
+					// Have every file read again, older versions stored less about it
 					$values['etag'] = $insert->createNamedParameter('');
 				}
 				$insert->insert(self::APP . '_' . $name)->values($values)->executeStatement();
