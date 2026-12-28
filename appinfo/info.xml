@@ -3,11 +3,11 @@
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>digikamsync</id>
 	<name>digiKam Sync</name>
-	<summary>Sync tags, labels and faces between digiKam and Nextcloud</summary>
-	<description><![CDATA[Reads the tags, labels and named faces that digiKam stores inside your photos. Your own tags become Nextcloud tags, people and labels get their own pages. Changes made in Nextcloud can be written back into the photos.
+	<summary>Show digiKam's tags, labels and faces in Nextcloud</summary>
+	<description><![CDATA[Reads the tags, labels and named faces that digiKam stores inside your photos. Your own tags become Nextcloud tags, people and labels get their own pages. The photos are never changed.
 
 No face recognition runs on the server, and the digiKam database is not needed.]]></description>
-	<version>0.3.0</version>
+	<version>0.4.0</version>
 	<licence>agpl</licence>
 	<author>l0drex</author>
 	<namespace>DigikamSync</namespace>
