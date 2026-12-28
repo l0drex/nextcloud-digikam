@@ -8,7 +8,7 @@ SHELL_COMMAND opens a shell as the web server user in the Nextcloud directory, e
 podman exec -i -u www-data nextcloud sh
 Never point this at a real server: it creates users, tags and files.
 """
-import base64, http.cookiejar, json, re, shlex, struct, subprocess, sys, time, urllib.error, urllib.request
+import base64, hashlib, http.cookiejar, json, re, shlex, struct, subprocess, sys, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -126,9 +126,9 @@ status, file_id = put(ALICE, 'a.jpg', photo)
 check('upload into the group folder', status in (201, 204) and file_id > 0, status)
 
 # ---- reading
-status, body = api(ALICE, 'PUT', '/settings', {'folder': '/nope', 'writeBack': False})
+status, body = api(ALICE, 'PUT', '/settings', {'folder': '/nope'})
 check('unknown folder is rejected', status == 400, (status, body))
-status, body = api(ALICE, 'PUT', '/settings', {'folder': FOLDER, 'writeBack': False})
+status, body = api(ALICE, 'PUT', '/settings', {'folder': FOLDER})
 check('one member chooses the group folder', status == 200, (status, body))
 out = sync()
 t = tags(file_id)
@@ -144,8 +144,7 @@ check('photos by label', api(BOB, 'GET', '/labels/rating/4')[1] == [file_id])
 check('outsiders see no labels', api(EVE, 'GET', '/labels')[1] == {'rating': {}, 'color': {}, 'pick': {}} and api(EVE, 'GET', '/labels/rating/4')[1] == [])
 check('outsiders see nothing', seen[3] == [], seen)
 check('outsiders cannot open the photo', api(EVE, 'GET', f'/photos/{file_id}')[0] == 404)
-check('one-way sync left the photo alone', get(ALICE, 'a.jpg').encode() == photo.decode('utf-8', 'replace').encode())
-check('no editing while write-back is off', api(BOB, 'POST', '/people/rename', {'name': 'Bob', 'newName': 'X'})[0] == 403)
+check('the photo is unchanged', get(ALICE, 'a.jpg').encode() == photo.decode('utf-8', 'replace').encode())
 
 # ---- a change made in digiKam (same byte length, so the JPEG stays valid)
 put(BOB, 'a.jpg', photo.replace('Places/Köln'.encode(), 'Places/Essen'.encode()))
@@ -155,44 +154,26 @@ check('a tag changed in digiKam is replaced', 'Places/Essen' in t2 and 'Places/K
 sync()
 check('a second sync changes nothing', tags(file_id) == t2, tags(file_id))
 
-# ---- writing back
-status, _ = api(ALICE, 'PUT', '/settings', {'folder': FOLDER, 'writeBack': True})
+# ---- photos are never changed
+def file_hashes():
+    return {name: hashlib.sha256(request(ALICE, 'GET', dav(ALICE, name))[1]).hexdigest() for name in ('a.jpg', 'b.jpg')}
+
+
+put(BOB, 'b.jpg', jpeg(XMP.replace('Alice', 'Dora')))
 sync()
-check('turning write-back on removes nothing', tags(file_id) == t2, tags(file_id))
+originals = file_hashes()
 rel = f'/remote.php/dav/systemtags-relations/files/{file_id}/'
 request(BOB, 'DELETE', rel + t2['Places/Essen'])
 _, _, h = request(BOB, 'POST', '/remote.php/dav/systemtags/', {'name': 'New ' + RUN, 'userVisible': True, 'userAssignable': True})
 request(BOB, 'PUT', rel + h['Content-Location'].rsplit('/', 1)[1])
-out = sync()
-text = get(ALICE, 'a.jpg')
-check('tags changed by another member reach the photo', 'New ' + RUN in text and 'Places/Essen' not in text, out)
-check('the long tag is intact in the photo', long_tag in text)
-check('the image data is intact', get(ALICE, 'a.jpg').endswith(SCAN[20:].decode('utf-8', 'replace')))
-
-check('read-only members cannot rename', api(READER, 'POST', '/people/rename', {'name': 'Bob', 'newName': 'X'})[0] == 403)
-check('names with a slash are rejected', api(BOB, 'POST', '/people/rename', {'name': 'Bob', 'newName': 'a/b'})[0] == 400)
-status, body = api(BOB, 'POST', '/people/rename', {'name': 'Bob', 'newName': 'Robert'})
-check('a member renames a person', status == 200 and names(ALICE) == ['Alice', 'Robert'], (status, body, names(ALICE)))
+put(ALICE, 'a.jpg', request(ALICE, 'GET', dav(ALICE, 'a.jpg'))[1] + b' ')
+put(ALICE, 'a.jpg', request(ALICE, 'GET', dav(ALICE, 'a.jpg'))[1][:-1])
 sync()
-text = get(ALICE, 'a.jpg')
-check('the new name is in the photo', 'People/Robert' in text and 'Bob' not in text, text[:3000])
-check('people do not become Nextcloud tags', not any(n.startswith('People/') for n in tags(file_id)), tags(file_id))
-
-_, p = api(BOB, 'GET', f'/photos/{file_id}')
-face = next(f for f in p['faces'] if f['name'] == 'Robert')
-check('outsiders cannot remove a face', api(EVE, 'DELETE', f'/photos/{file_id}/faces/{face["id"]}')[0] == 403)
-check('a member removes a face', api(BOB, 'DELETE', f'/photos/{file_id}/faces/{face["id"]}')[0] == 200)
-sync()
-check('the face is gone everywhere', 'Robert' not in get(ALICE, 'a.jpg') and names(READER) == ['Alice'], names(READER))
-
-check('read-only members cannot rate', api(READER, 'PUT', f'/photos/{file_id}/labels/rating', {'value': 1})[0] == 403)
-check('unknown labels are rejected', api(BOB, 'PUT', f'/photos/{file_id}/labels/rating', {'value': 6})[0] == 400)
-api(BOB, 'PUT', f'/photos/{file_id}/labels/color', {'value': 0})
-_, p = api(BOB, 'PUT', f'/photos/{file_id}/labels/rating', {'value': 5})
-check('a member changes labels', p['labels'] == {'rating': 5, 'pick': 3}, p)
-sync()
-text = get(ALICE, 'a.jpg')
-check('the labels are in the photo', 'Rating="5"' in text and 'ColorLabel="0"' in text and api(READER, 'GET', '/labels')[1] == {'rating': {'5': 1}, 'color': {}, 'pick': {'3': 1}}, text[:900])
+t3 = tags(file_id)
+check('a tag removed in Nextcloud comes back from the photo', 'Places/Essen' in t3, t3)
+check('a tag added in Nextcloud stays there', 'New ' + RUN in t3 and len(t3) == 3, t3)
+check('names and labels cannot be changed', api(BOB, 'POST', '/people/rename', {'name': 'Bob', 'newName': 'X'})[0] in (404, 405)
+      and api(BOB, 'PUT', f'/photos/{file_id}/labels/rating', {'value': 1})[0] in (404, 405))
 
 # A person who is only tagged. The photo is synced before the app knows that this is a person.
 _, tagged_id = put(ALICE, '0.jpg', jpeg(XMP.replace('mwg-rs:Type="Face"', 'mwg-rs:Type="x"').replace('<mwg-rs:Type>Face', '<mwg-rs:Type>x').replace('Alice', 'Emil').replace('MP:RegionInfo', 'MP:Nothing')))
@@ -201,21 +182,12 @@ check('unknown people are ordinary tags at first', 'People/Emil' in tags(tagged_
 put(ALICE, 'e.jpg', jpeg(XMP.replace('Alice', 'Emil')))
 sync()
 check('later they move to the people', 'People/Emil' not in tags(tagged_id) and tagged_id in api(READER, 'GET', '/people/photos?name=Emil')[1], tags(tagged_id))
-api(BOB, 'POST', '/people/rename', {'name': 'Emil', 'newName': 'Emilia'})
-sync()
-check('people without a face can be renamed', 'People/Emilia' in get(ALICE, '0.jpg') and 'People/Emil<' not in get(ALICE, '0.jpg') and 'Emil' not in names(BOB), names(BOB))
-
-occ('tag:delete', tags(file_id)['New ' + RUN])
-put(ALICE, 'a.jpg', request(ALICE, 'GET', dav(ALICE, 'a.jpg'))[1])
-sync()
-check('deleting a whole tag does not empty photos', 'New ' + RUN in get(ALICE, 'a.jpg') and 'New ' + RUN in tags(file_id), tags(file_id))
-
 # ---- background jobs and page
-put(BOB, 'b.jpg', jpeg(XMP.replace('Alice', 'Dora')))
+put(BOB, 'c.jpg', jpeg(XMP.replace('Alice', 'Frida')))
 for job in ('CrawlJob', 'ProcessQueueJob'):
     listing = json.loads(occ('background-job:list', '--output=json', '--limit=500'))
     occ('background-job:execute', '--force-execute', str(next(j['id'] for j in listing if j['class'].endswith(job))))
-check('background jobs sync new photos', 'Dora' in names(READER), names(READER))
+check('background jobs sync new photos', 'Frida' in names(READER), names(READER))
 status, page, _ = request(READER, 'GET', '/index.php/apps/digikamsync/')
 check('the page loads', status == 200 and b'id="digikamsync"' in page, status)
 _, s = api(ALICE, 'GET', '/settings')
@@ -243,7 +215,7 @@ def persons(user, name=None):
 
 
 def photos_app(on):
-    return api(ALICE, 'PUT', '/settings', {'folder': FOLDER, 'writeBack': True, 'photosApp': on})[1]
+    return api(ALICE, 'PUT', '/settings', {'folder': FOLDER, 'photosApp': on})[1]
 
 
 def dav_move(user, source, target):
@@ -264,19 +236,16 @@ if '- recognize:' in occ('app:list', '--enabled'):
     sync()
     check('another sync does not touch them', len(before) == 1 and persons(BOB, 'Dora') == before, (before, persons(BOB, 'Dora')))
 
-    status = dav_move(BOB, 'Dora', 'Doris')
+    dav_move(BOB, 'Dora', 'Doris')
     sync()
-    check('a rename in Photos reaches the photo', 'People/Doris' in get(ALICE, 'b.jpg') and 'Dora' not in get(ALICE, 'b.jpg'), status)
-    check('and all other members', 'Doris' in persons(READER) and 'Dora' not in persons(READER) and names(ALICE) == persons(ALICE), persons(READER))
-    status = dav_move(READER, 'Doris', 'Nope')
+    check('a rename in Photos is undone', persons(BOB) == expected and len(persons(BOB, 'Dora')) == 1, persons(BOB))
+    dora = persons(BOB, 'Dora')[0]
+    dav_move(BOB, 'Dora/' + dora, 'Frida/' + dora)
     sync()
-    check('read-only members cannot rename in Photos', 'People/Doris' in get(ALICE, 'b.jpg') and 'Doris' in persons(READER) and 'Nope' not in persons(READER), (status, persons(READER)))
-    status = dav_move(BOB, 'Doris/' + persons(BOB, 'Doris')[0], 'Alice/' + persons(BOB, 'Doris')[0])
-    sync()
-    check('a face moved in Photos gets the other name', 'Doris' not in names(ALICE) and len(persons(ALICE, 'Alice')) == 2 and 'People/Doris' not in get(ALICE, 'b.jpg'), (status, names(ALICE)))
+    check('a face moved in Photos goes back', persons(BOB) == expected and len(persons(BOB, 'Frida')) == 1, (persons(BOB), persons(BOB, 'Frida')))
     request(BOB, 'DELETE', f'/remote.php/dav/recognize/{BOB}/faces/Alice', headers=photos_key(BOB))
     sync()
-    check('deleting a person in Photos does not empty photos', 'People/Alice' in get(ALICE, 'b.jpg') and len(persons(BOB, 'Alice')) == 2, persons(BOB))
+    check('a person deleted in Photos comes back', persons(BOB) == expected, persons(BOB))
 
     occ('config:app:set', 'recognize', 'faces.enabled', '--value=true')
     sync()
@@ -296,5 +265,6 @@ if '- recognize:' in occ('app:list', '--enabled'):
 else:
     print('skip  Photos app, Recognize is not enabled')
 
+check('the photos are still identical', file_hashes() == originals)
 print(f'\n{failed} failed' if failed else '\nall passed')
 sys.exit(bool(failed))
