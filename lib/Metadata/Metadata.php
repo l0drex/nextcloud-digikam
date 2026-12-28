@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FileMetadata\Metadata;
 
-final class PhotoMetadata {
+final class Metadata {
 	/**
 	 * @param list<string> $tags full digiKam tag paths, separated by "/"
 	 * @param array<string, int> $labels label kind => value, only those that are set

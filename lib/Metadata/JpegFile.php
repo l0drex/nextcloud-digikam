@@ -54,7 +54,7 @@ final class JpegFile {
 		return $data;
 	}
 
-	public function read(): PhotoMetadata {
+	public function read(): Metadata {
 		$packet = null;
 		foreach ($this->segments as $segment) {
 			if ($segment['marker'] === 0xE1 && str_starts_with($segment['data'], self::XMP)) {

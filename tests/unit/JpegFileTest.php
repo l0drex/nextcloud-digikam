@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use OCA\FileMetadata\Metadata\JpegFile;
-use OCA\FileMetadata\Metadata\PhotoMetadata;
+use OCA\FileMetadata\Metadata\Metadata;
 use OCA\FileMetadata\Metadata\UnsupportedException;
 use PHPUnit\Framework\TestCase;
 
@@ -34,7 +34,7 @@ final class JpegFileTest extends TestCase {
 		return $stream;
 	}
 
-	private static function read(string $jpeg): PhotoMetadata {
+	private static function read(string $jpeg): Metadata {
 		return JpegFile::parse(self::stream($jpeg))->read();
 	}
 
@@ -47,7 +47,7 @@ final class JpegFileTest extends TestCase {
 	}
 
 	public function testNoMetadata(): void {
-		self::assertEquals(new PhotoMetadata(), self::read(self::jpeg([])));
+		self::assertEquals(new Metadata(), self::read(self::jpeg([])));
 	}
 
 	public function testOrientation(): void {

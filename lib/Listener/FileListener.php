@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FileMetadata\Listener;
 
-use OCA\FileMetadata\Service\PhotoFile;
+use OCA\FileMetadata\Service\MetadataReader;
 use OCA\FileMetadata\Service\Settings;
 use OCA\FileMetadata\Service\Store;
 use OCP\EventDispatcher\Event;
@@ -42,7 +42,7 @@ class FileListener implements IEventListener {
 				$node = $parent->get($name);
 				$force = true;
 			}
-			if (!$node instanceof File || !PhotoFile::isSupported($node->getMimeType())) {
+			if (!$node instanceof File || !MetadataReader::isSupported($node->getMimeType())) {
 				return;
 			}
 			$state = $this->store->state($node->getId());
