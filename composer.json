@@ -1,9 +1,9 @@
 {
 	"name": "l0drex/filemetadata",
-	"description": "Show the metadata stored in files in Nextcloud",
+	"description": "Sync tags, labels and faces between digiKam and Nextcloud",
 	"type": "project",
 	"license": "AGPL-3.0-or-later",
-	"require": { "php": ">=8.2", "ext-dom": "*", "ext-mbstring": "*", "ext-zip": "*" },
+	"require": { "php": ">=8.2", "ext-dom": "*", "ext-mbstring": "*" },
 	"require-dev": { "phpunit/phpunit": "^11" },
 	"autoload": { "psr-4": { "OCA\\FileMetadata\\": "lib/" } },
 	"scripts": { "test": "phpunit" }
