@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """End-to-end test against a throwaway Nextcloud with the groupfolders app.
 
+If the Recognize app is enabled, the Photos app integration is tested too.
+
 Usage: run.py URL ADMIN_PASSWORD SHELL_COMMAND...
 SHELL_COMMAND opens a shell as the web server user in the Nextcloud directory, e.g.
 podman exec -i -u www-data nextcloud sh
 Never point this at a real server: it creates users, tags and files.
 """
-import base64, http.cookiejar, json, shlex, struct, subprocess, sys, time, urllib.error, urllib.request
+import base64, http.cookiejar, json, re, shlex, struct, subprocess, sys, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -218,6 +220,81 @@ status, page, _ = request(READER, 'GET', '/index.php/apps/digikamsync/')
 check('the page loads', status == 200 and b'id="digikamsync"' in page, status)
 _, s = api(ALICE, 'GET', '/settings')
 check('no problems are reported', s['status']['failed'] == 0 and s['status']['queued'] == 0, s)
+
+# ---- Photos app, through Recognize
+def photos_key(user, keys={}):
+    '''Recognize only answers the Photos app, which gets this key with its page'''
+    if user not in keys:
+        page = request(user, 'GET', '/index.php/apps/photos/', headers={'Accept': 'text/html'})[1].decode()
+        keys[user] = json.loads(base64.b64decode(re.search(r'id="initial-state-photos-recognizeApiKey" value="([^"]+)"', page)[1]))
+    return {'X-Recognize-Api-Key': keys[user]}
+
+
+def persons(user, name=None):
+    '''What the Photos app requests: the user's people, or the faces of one'''
+    import xml.etree.ElementTree as ET
+    path = f'/remote.php/dav/recognize/{user}/faces/' + (urllib.request.quote(name) + '/' if name else '')
+    body = b'<d:propfind xmlns:d="DAV:" xmlns:nc="http://nextcloud.org/ns"><d:prop><nc:face-detections/><nc:face-preview-image/><nc:nbItems/></d:prop></d:propfind>'
+    status, data, _ = request(user, 'PROPFIND', path, body, {'Depth': '1', 'Content-Type': 'application/xml', **photos_key(user)})
+    if status != 207:
+        return status
+    hrefs = [urllib.request.unquote(h.text).rstrip('/').rsplit('/', 1)[1] for h in ET.fromstring(data).iter('{DAV:}href')]
+    return sorted(hrefs[1:])
+
+
+def photos_app(on):
+    return api(ALICE, 'PUT', '/settings', {'folder': FOLDER, 'writeBack': True, 'photosApp': on})[1]
+
+
+def dav_move(user, source, target):
+    base = f'/remote.php/dav/recognize/{user}/faces/'
+    return request(user, 'MOVE', base + urllib.request.quote(source), None, {'Destination': URL + base + urllib.request.quote(target), **photos_key(user)})[0]
+
+
+if '- recognize:' in occ('app:list', '--enabled'):
+    expected = names(ALICE)
+    check('nothing is in Photos until it is turned on', persons(ALICE) == [], persons(ALICE))
+    s = photos_app(True)
+    check('Photos can be used', s['photosApp'] and s['photosAppProblem'] == '', s)
+    sync()
+    seen = parallel(*[lambda u=u: persons(u) for u in (ALICE, BOB, READER, EVE)])
+    check('all members see the people in Photos', seen[:3] == [expected] * 3 and len(expected) > 2, (expected, seen))
+    check('outsiders see nobody in Photos', seen[3] == [], seen[3])
+    before = persons(BOB, 'Dora')
+    sync()
+    check('another sync does not touch them', len(before) == 1 and persons(BOB, 'Dora') == before, (before, persons(BOB, 'Dora')))
+
+    status = dav_move(BOB, 'Dora', 'Doris')
+    sync()
+    check('a rename in Photos reaches the photo', 'People/Doris' in get(ALICE, 'b.jpg') and 'Dora' not in get(ALICE, 'b.jpg'), status)
+    check('and all other members', 'Doris' in persons(READER) and 'Dora' not in persons(READER) and names(ALICE) == persons(ALICE), persons(READER))
+    status = dav_move(READER, 'Doris', 'Nope')
+    sync()
+    check('read-only members cannot rename in Photos', 'People/Doris' in get(ALICE, 'b.jpg') and 'Doris' in persons(READER) and 'Nope' not in persons(READER), (status, persons(READER)))
+    status = dav_move(BOB, 'Doris/' + persons(BOB, 'Doris')[0], 'Alice/' + persons(BOB, 'Doris')[0])
+    sync()
+    check('a face moved in Photos gets the other name', 'Doris' not in names(ALICE) and len(persons(ALICE, 'Alice')) == 2 and 'People/Doris' not in get(ALICE, 'b.jpg'), (status, names(ALICE)))
+    request(BOB, 'DELETE', f'/remote.php/dav/recognize/{BOB}/faces/Alice', headers=photos_key(BOB))
+    sync()
+    check('deleting a person in Photos does not empty photos', 'People/Alice' in get(ALICE, 'b.jpg') and len(persons(BOB, 'Alice')) == 2, persons(BOB))
+
+    occ('config:app:set', 'recognize', 'faces.enabled', '--value=true')
+    sync()
+    # Web processes cache the server's settings for a few seconds
+    for _ in range(10):
+        s = api(ALICE, 'GET', '/settings')[1]
+        if s['photosAppProblem']:
+            break
+        time.sleep(1)
+    check('it pauses while Recognize looks for faces itself', persons(BOB) == [] and s['photosAppProblem'] == 'recognition-on', (persons(BOB), s))
+    occ('config:app:set', 'recognize', 'faces.enabled', '--value=false')
+    sync()
+    check('and resumes afterwards', persons(BOB) == names(BOB), persons(BOB))
+    photos_app(False)
+    sync()
+    check('turning it off removes the people from Photos', persons(BOB) == [] and names(BOB) != [], persons(BOB))
+else:
+    print('skip  Photos app, Recognize is not enabled')
 
 print(f'\n{failed} failed' if failed else '\nall passed')
 sys.exit(bool(failed))
