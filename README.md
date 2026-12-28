@@ -52,6 +52,10 @@ This uses the internal tables of Recognize, because it has no interface for addi
 13.2. People with only digits as their name cannot be shown. If you turn on face recognition in Recognize, this app removes
 its faces from Photos. The same happens if you turn the setting off or remove this app.
 
+**Add photos with 5 stars to my favorites** does not need Recognize. Favorites are personal, so every member decides for
+themselves. If a photo loses its fifth star, it is no longer a favorite. Favorites that you add yourself are kept, and one
+that you remove does not come back. They also show up as favorites in Files.
+
 Memories only shows people while face recognition is on, so it cannot show them this way.
 
 ### digiKam
