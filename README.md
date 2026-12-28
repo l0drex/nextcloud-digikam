@@ -1,4 +1,4 @@
-# digiKam Sync for Nextcloud
+# Metadata for Nextcloud
 
 Shows the tags, labels and named faces from [digiKam](https://www.digikam.org) in Nextcloud. The sync goes one way: digiKam
 decides, and the app never changes your photos.
@@ -30,9 +30,24 @@ The directory has to be called `filemetadata`. If the server has no Node.js, bui
 
 To update, run `git pull`, build again, and then run `php occ upgrade`.
 
-Open **digiKam** in Nextcloud, go to **Settings** and choose the photo folder. The first sync runs in the background,
+Open **Metadata** in Nextcloud, go to **Settings** and choose the photo folder. The first sync runs in the background,
 which needs [cron](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/background_jobs_configuration.html).
 To run it right away, use `php occ filemetadata:sync`.
+
+### Update from digiKam Sync
+
+Up to version 0.7 this app was called digiKam Sync. Rename its folder, and the new app takes over all settings, tags, people
+and favorites:
+
+```sh
+cd /path/to/nextcloud/custom_apps
+mv digikamsync filemetadata
+(cd filemetadata && git pull && npm ci --ignore-scripts && npm run build)
+php /path/to/nextcloud/occ app:enable filemetadata
+```
+
+Do **not** disable or remove digiKam Sync before that. Nextcloud would run its cleanup, which removes the favorites and the
+people in Photos.
 
 ### Group folders
 
