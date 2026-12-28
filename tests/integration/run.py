@@ -8,7 +8,7 @@ SHELL_COMMAND opens a shell as the web server user in the Nextcloud directory, e
 podman exec -i -u www-data nextcloud sh
 Never point this at a real server: it creates users, tags and files.
 """
-import base64, hashlib, http.cookiejar, io, json, re, shlex, struct, subprocess, sys, time, urllib.error, urllib.request, zipfile
+import base64, hashlib, http.cookiejar, json, re, shlex, struct, subprocess, sys, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -59,11 +59,6 @@ def request(user, method, path, body=None, headers=None, pw=PW):
 def api(user, method, path, body=None):
     status, data, _ = request(user, method, '/index.php/apps/filemetadata/api' + path, body)
     return status, json.loads(data or b'null') if data[:1] in b'[{n' else data[:200]
-
-
-def ids(user, path):
-    status, files = api(user, 'GET', path)
-    return [f['fileId'] for f in files] if status == 200 else status
 
 
 def ocs(method, path, body=None, user='admin', pw=ADMIN_PW):
@@ -147,12 +142,12 @@ for user in (ALICE, READER):
     check('labels are shown in the app', api(user, 'GET', '/labels')[1] == {'rating': {'4': 1}, 'color': {'2': 1}, 'pick': {'3': 1}}, api(user, 'GET', '/labels'))
 counts = {t['path']: t['count'] for t in api(READER, 'GET', '/tags')[1]}
 check('nested tags are shown in the app, without people', counts.get('Places') == 1 and counts.get('Places/Köln') == 1 and long_tag in counts and not any(p.startswith('People') for p in counts), counts)
-check('a tag includes the photos of tags below it', all(ids(READER, '/tags/files?path=' + urllib.request.quote(p)) == [file_id] for p in ('Places', 'Places/Köln')))
-check('outsiders see no tags', api(EVE, 'GET', '/tags')[1] == [] and ids(EVE, '/tags/files?path=Places') == [])
-check('photos by label', ids(BOB, '/labels/rating/4') == [file_id])
-check('outsiders see no labels', api(EVE, 'GET', '/labels')[1] == {'rating': {}, 'color': {}, 'pick': {}} and ids(EVE, '/labels/rating/4') == [])
+check('a tag includes the photos of tags below it', all(api(READER, 'GET', '/tags/photos?path=' + urllib.request.quote(p))[1] == [file_id] for p in ('Places', 'Places/Köln')))
+check('outsiders see no tags', api(EVE, 'GET', '/tags')[1] == [] and api(EVE, 'GET', '/tags/photos?path=Places')[1] == [])
+check('photos by label', api(BOB, 'GET', '/labels/rating/4')[1] == [file_id])
+check('outsiders see no labels', api(EVE, 'GET', '/labels')[1] == {'rating': {}, 'color': {}, 'pick': {}} and api(EVE, 'GET', '/labels/rating/4')[1] == [])
 check('outsiders see nothing', seen[3] == [], seen)
-check('outsiders cannot open the photo', api(EVE, 'GET', f'/files/{file_id}')[0] == 404)
+check('outsiders cannot open the photo', api(EVE, 'GET', f'/photos/{file_id}')[0] == 404)
 check('the photo is unchanged', get(ALICE, 'a.jpg').encode() == photo.decode('utf-8', 'replace').encode())
 
 # ---- a change made in digiKam (same byte length, so the JPEG stays valid)
@@ -160,7 +155,7 @@ put(BOB, 'a.jpg', photo.replace('Places/Köln'.encode(), 'Places/Essen'.encode()
 sync()
 t2 = tags(file_id)
 check('a tag changed in digiKam is replaced', 'Sommer' in t2 and 'Winter' not in t2 and len(t2) == 2, t2)
-check('and also in the app', ids(READER, '/tags/files?path=Places/Essen') == [file_id] and ids(READER, '/tags/files?path=' + urllib.request.quote('Places/Köln')) == [])
+check('and also in the app', api(READER, 'GET', '/tags/photos?path=Places/Essen')[1] == [file_id] and api(READER, 'GET', '/tags/photos?path=' + urllib.request.quote('Places/Köln'))[1] == [])
 sync()
 check('a second sync changes nothing', tags(file_id) == t2, tags(file_id))
 
@@ -183,7 +178,7 @@ t3 = tags(file_id)
 check('a tag removed in Nextcloud comes back from the photo', 'Sommer' in t3, t3)
 check('a tag added in Nextcloud stays there', 'New ' + RUN in t3 and len(t3) == 3, t3)
 check('names and labels cannot be changed', api(BOB, 'POST', '/people/rename', {'name': 'Bob', 'newName': 'X'})[0] in (404, 405)
-      and api(BOB, 'PUT', f'/files/{file_id}/labels/rating', {'value': 1})[0] in (404, 405))
+      and api(BOB, 'PUT', f'/photos/{file_id}/labels/rating', {'value': 1})[0] in (404, 405))
 
 # A nested tag that someone adds by hand, although the photo has it in digiKam too
 _, _, h = request(BOB, 'POST', '/remote.php/dav/systemtags/', {'name': 'Places/Essen', 'userVisible': True, 'userAssignable': True})
@@ -203,47 +198,7 @@ app_tags = lambda: [t['path'] for t in api(READER, 'GET', '/tags')[1]]
 check('unknown people are ordinary tags at first', 'People/' + EMIL in app_tags(), app_tags())
 put(ALICE, 'e.jpg', jpeg(XMP.replace('Alice', EMIL)))
 sync()
-check('later they move to the people', 'People/' + EMIL not in app_tags() and tagged_id in ids(READER, '/people/files?name=' + EMIL), app_tags())
-# ---- other kinds of files
-def odt(title, *keywords):
-    data = io.BytesIO()
-    with zipfile.ZipFile(data, 'w') as z:
-        z.writestr('mimetype', 'application/vnd.oasis.opendocument.text')
-        z.writestr('meta.xml', '<o:document-meta xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:m="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"'
-            ' xmlns:dc="http://purl.org/dc/elements/1.1/"><o:meta>' + (f'<dc:title>{title}</dc:title><m:initial-creator>Alice</m:initial-creator>' if title else '')
-            + ''.join(f'<m:keyword>{k}</m:keyword>' for k in keywords) + '</o:meta></o:document-meta>')
-    return data.getvalue()
-
-
-def dav_title(user, name):
-    body = b'<d:propfind xmlns:d="DAV:" xmlns:nc="http://nextcloud.org/ns"><d:prop><nc:metadata-filemetadata-title/></d:prop></d:propfind>'
-    data = request(user, 'PROPFIND', dav(user, name), body, {'Depth': '0', 'Content-Type': 'application/xml'})[1].decode()
-    return (re.findall('metadata-filemetadata-title>([^<]+)<', data) or [None])[0]
-
-
-XMP_OTHER = XMP.replace('Places/Köln', 'Music/Live')
-_, odt_id = put(BOB, 'report.odt', odt('Report', 'Work' + RUN, 'Work/Reports'))
-_, pdf_id = put(BOB, 'paper.pdf', b'%PDF-1.7\n' + b'x' * 3000000 + XMP_OTHER.replace('Music/Live', 'Papers/Long').encode() + b'\n%%EOF')
-_, mp3_id = put(BOB, 'song.mp3', b'ID3 no metadata in here')
-put(BOB, 'song.mp3.xmp', XMP_OTHER.encode())
-_, txt_id = put(BOB, 'plain.txt', b'nothing')
-put(BOB, 'empty.docx', b'')
-sync()
-check('keywords of a document: top level in Nextcloud', list(tags(odt_id)) == ['Work' + RUN], tags(odt_id))
-check('keywords of a document: nested in the app', ids(READER, '/tags/files?path=Work/Reports') == [odt_id])
-check('metadata at the end of a large PDF', ids(READER, '/tags/files?path=Papers/Long') == [pdf_id])
-check('a sidecar of a file that is not a picture', ids(READER, '/tags/files?path=Music/Live') == [mp3_id] and mp3_id in ids(READER, '/labels/rating/4'))
-details = api(READER, 'GET', f'/files/{odt_id}')[1]
-check('details of a document', details['details'] == {'title': 'Report', 'creators': ['Alice']} and details['mime'].endswith('opendocument.text'), details)
-check('details are available over WebDAV', dav_title(READER, 'report.odt') == 'Report', dav_title(READER, 'report.odt'))
-listed = ids(READER, '/files')
-check('all files with metadata are listed, and only those', {file_id, odt_id, pdf_id, mp3_id} <= set(listed) and txt_id not in listed, listed)
-check('outsiders see no files', ids(EVE, '/files') == [])
-put(BOB, 'report.odt', odt('', 'Work/Reports'))
-sync()
-check('details removed from a file disappear', dav_title(READER, 'report.odt') is None and api(READER, 'GET', f'/files/{odt_id}')[1]['details'] == {})
-check('no problems with any of them', api(ALICE, 'GET', '/settings')[1]['status']['errors'] == [], api(ALICE, 'GET', '/settings')[1]['status'])
-
+check('later they move to the people', 'People/' + EMIL not in app_tags() and tagged_id in api(READER, 'GET', '/people/photos?name=' + EMIL)[1], app_tags())
 # ---- background jobs and page
 put(BOB, 'c.jpg', jpeg(XMP.replace('Alice', 'Frida')))
 for job in ('CrawlJob', 'ProcessQueueJob'):
