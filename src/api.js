@@ -9,6 +9,7 @@ const request = async (method, path, options = {}) => {
 	}
 }
 
+export const getImages = () => request('get', '/images')
 export const getPeople = () => request('get', '/people')
 export const getPhotosOfPerson = (name) => request('get', '/people/photos', { params: { name } })
 export const getLabels = () => request('get', '/labels')
@@ -20,5 +21,6 @@ export const getSettings = () => request('get', '/settings')
 export const saveSettings = (folder, photosApp, favorites) => request('put', '/settings', { data: { folder, photosApp, favorites } })
 export const startSync = () => request('post', '/sync')
 
-export const previewUrl = (fileId, size) => generateUrl('/core/preview') + `?fileId=${fileId}&x=${size}&y=${size}&a=1`
+/** Shows an icon for files without a preview, such as RAW files on most servers */
+export const previewUrl = (fileId, size) => generateUrl('/core/preview') + `?fileId=${fileId}&x=${size}&y=${size}&a=1&mimeFallback=true`
 export const fileUrl = (fileId) => generateUrl('/f/{fileId}', { fileId })

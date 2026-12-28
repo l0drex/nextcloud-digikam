@@ -2,6 +2,11 @@
 	<NcContent app-name="prophoto">
 		<NcAppNavigation aria-label="Pro Photo">
 			<template #list>
+				<NcAppNavigationItem name="All images" href="#images" :active="view.type === 'images'">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiImageMultipleOutline" />
+					</template>
+				</NcAppNavigationItem>
 				<NcAppNavigationItem name="People" href="#" :active="view.type === 'people' || view.type === 'person'">
 					<template #icon>
 						<NcIconSvgWrapper :path="mdiAccountMultipleOutline" />
@@ -55,6 +60,7 @@
 				</div>
 				<NcNoteCard v-if="error" type="error" :text="error" />
 				<NcLoadingIcon v-else-if="loading" :size="48" />
+				<ImageFolders v-else-if="view.type === 'images' && photos.length" :folders="photos" @open="openPhoto = $event" />
 				<PhotoGrid v-else-if="view.type !== 'people'" :file-ids="photos" @open="openPhoto = $event" />
 				<PeopleGrid v-else-if="people.length" :people="people" />
 				<NcEmptyContent
@@ -79,7 +85,7 @@
 </template>
 
 <script setup>
-import { mdiAccountMultipleOutline, mdiArrowLeft, mdiCogOutline } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiArrowLeft, mdiCogOutline, mdiImageMultipleOutline } from '@mdi/js'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
@@ -92,12 +98,13 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import ImageFolders from './ImageFolders.vue'
 import PeopleGrid from './PeopleGrid.vue'
 import PhotoGrid from './PhotoGrid.vue'
 import PhotoViewer from './PhotoViewer.vue'
 import SettingsDialog from './SettingsDialog.vue'
 import TagItem from './TagItem.vue'
-import { getLabels, getPeople, getPhotosOfPerson, getPhotosWithLabel, getPhotosWithTag, getTags } from './api.js'
+import { getImages, getLabels, getPeople, getPhotosOfPerson, getPhotosWithLabel, getPhotosWithTag, getTags } from './api.js'
 import { COLORS, displayName, LABELS, tagTitle, tagTree } from './labels.js'
 
 // Shallow, so that load() can compare the objects themselves
@@ -105,13 +112,15 @@ const view = shallowRef(parseHash())
 const people = ref([])
 const tags = ref([])
 const labels = ref({})
-const photos = ref([])
+/** File ids, or folders with file ids if all images are shown */
+const photos = shallowRef([])
 const loading = ref(true)
 const error = ref('')
 const openPhoto = ref(null)
 const settingsOpen = ref(false)
 
 const title = computed(() => ({
+	images: () => 'All images',
 	people: () => 'People',
 	person: () => displayName(view.value.name),
 	tag: () => tagTitle(view.value.path),
@@ -141,7 +150,7 @@ function parseHash() {
 	if (type === 'label' && LABELS[rest[0]]?.values[rest[1]]) {
 		return { type, kind: rest[0], value: Number(rest[1]) }
 	}
-	return { type: 'people' }
+	return { type: type === 'images' ? type : 'people' }
 }
 
 async function loadOverview() {
@@ -152,6 +161,7 @@ async function loadOverview() {
 }
 
 const loadPhotos = {
+	images: getImages,
 	person: ({ name }) => getPhotosOfPerson(name),
 	tag: ({ path }) => getPhotosWithTag(path),
 	label: ({ kind, value }) => getPhotosWithLabel(kind, value),
