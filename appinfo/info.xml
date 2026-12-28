@@ -12,7 +12,7 @@ No face recognition runs on the server, and the digiKam database is not needed.]
 	<author>l0drex</author>
 	<namespace>FileMetadata</namespace>
 	<category>multimedia</category>
-	<bugs>https://github.com/l0drex/nextcloud-metadata-sync/issues</bugs>
+	<bugs>https://github.com/l0drex/nextcloud-pro-photo/issues</bugs>
 	<dependencies>
 		<php min-version="8.2"/>
 		<lib>dom</lib>
