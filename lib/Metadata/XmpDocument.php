@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace OCA\DigikamSync\Metadata;
 
 /**
- * The parts of an XMP packet that digiKam uses for tags, labels and faces.
- * Everything else in the packet is carried over unchanged.
+ * Reads the parts of an XMP packet that digiKam uses for tags, labels and faces.
  */
 final class XmpDocument {
 	private const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
@@ -14,7 +13,6 @@ final class XmpDocument {
 	private const MS = 'http://ns.microsoft.com/photo/1.0/';
 	private const LR = 'http://ns.adobe.com/lightroom/1.0/';
 	private const MEDIAPRO = 'http://ns.iview-multimedia.com/mediapro/1.0/';
-	private const ACDSEE = 'http://ns.acdsee.com/iptc/1.0/';
 	private const DC = 'http://purl.org/dc/elements/1.1/';
 	private const XMP = 'http://ns.adobe.com/xap/1.0/';
 	private const MWG = 'http://www.metadataworkinggroup.com/schemas/regions/';
@@ -37,7 +35,6 @@ final class XmpDocument {
 		6 => 'Magenta', 7 => 'Gray', 8 => 'Black', 9 => 'White',
 	];
 
-	private \DOMDocument $dom;
 	private \DOMElement $rdf;
 
 	public function __construct(?string $packet = null) {
@@ -48,45 +45,23 @@ final class XmpDocument {
 		if (stripos($packet, '<!DOCTYPE') !== false) {
 			throw new UnsupportedException('XMP packet contains a document type definition');
 		}
-		$this->dom = new \DOMDocument();
+		$dom = new \DOMDocument();
 		$previous = libxml_use_internal_errors(true);
 		try {
-			$loaded = $this->dom->loadXML($packet, LIBXML_NONET);
+			$loaded = $dom->loadXML($packet, LIBXML_NONET);
 		} finally {
 			libxml_clear_errors();
 			libxml_use_internal_errors($previous);
 		}
-		$rdf = $loaded ? $this->dom->getElementsByTagNameNS(self::RDF, 'RDF')->item(0) : null;
+		$rdf = $loaded ? $dom->getElementsByTagNameNS(self::RDF, 'RDF')->item(0) : null;
 		if (!$rdf instanceof \DOMElement) {
 			throw new UnsupportedException('XMP packet is damaged');
 		}
 		$this->rdf = $rdf;
 	}
 
-	public function toPacket(): string {
-		$xml = '';
-		foreach ($this->dom->childNodes as $node) {
-			if ($node instanceof \DOMElement) {
-				$xml .= $this->dom->saveXML($node);
-			}
-		}
-		return "<?xpacket begin=\"\u{FEFF}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" . $xml . "\n<?xpacket end=\"w\"?>";
-	}
-
 	public function read(int $orientation = 1): PhotoMetadata {
 		return new PhotoMetadata($this->tags(), $this->labels(), $this->faces(), $orientation);
-	}
-
-	public function apply(MetadataChange $change): void {
-		foreach ($change->faces as [$face, $name]) {
-			$this->changeFace($face, $name);
-		}
-		if ($change->add !== [] || $change->remove !== []) {
-			$this->changeTags($change->add, $change->remove);
-		}
-		foreach ($change->labels as $kind => $value) {
-			$this->setLabel($kind, $value);
-		}
 	}
 
 	public static function leaf(string $path): string {
@@ -127,52 +102,6 @@ final class XmpDocument {
 		return array_values($result);
 	}
 
-	/**
-	 * @param list<string> $add
-	 * @param list<string> $remove
-	 */
-	private function changeTags(array $add, array $remove): void {
-		$current = $this->tags();
-		$lower = static fn (array $paths): array => array_map('mb_strtolower', $paths);
-		$removed = $lower($remove);
-		$target = array_values(array_filter($current, static fn ($t) => !in_array(mb_strtolower($t), $removed, true)));
-		foreach ($add as $path) {
-			if (!in_array(mb_strtolower($path), $lower($target), true)) {
-				$target[] = $path;
-			}
-		}
-		// Keep bookkeeping entries, which tags() hides
-		$internal = array_values(array_filter(
-			$this->getList(self::DIGIKAM, 'TagsList'),
-			fn (string $tag): bool => trim($tag) !== '' && $this->cleanTags([$tag]) === [],
-		));
-
-		foreach (self::TAG_LISTS as $i => [$ns, $name, $separator]) {
-			if ($i > 0 && $this->find($ns, $name) === null) {
-				continue;
-			}
-			$list = array_map(static fn (string $tag): string => str_replace('/', $separator, $tag), $target);
-			$this->setList($ns, $name, $i === 0 ? array_merge($internal, $list) : $list);
-		}
-
-		// dc:subject is flat and may hold keywords from other programs, so only touch what changed
-		$leaves = $lower(array_map(self::leaf(...), $target));
-		$gone = $lower(array_merge($remove, array_map(self::leaf(...), $remove)));
-		$subject = array_values(array_filter(
-			$this->getList(self::DC, 'subject'),
-			static fn (string $s): bool => !in_array(mb_strtolower($s), $gone, true) || in_array(mb_strtolower($s), $leaves, true),
-		));
-		foreach ($add as $path) {
-			if (!in_array(mb_strtolower(self::leaf($path)), $lower($subject), true)) {
-				$subject[] = self::leaf($path);
-			}
-		}
-		$this->setList(self::DC, 'subject', $subject);
-
-		// An old copy of the tags in a nested format, which would now be wrong
-		$this->remove(self::ACDSEE, 'categories');
-	}
-
 	// ---- labels
 
 	/** @return array<string, int> */
@@ -190,37 +119,15 @@ final class XmpDocument {
 		return array_filter($labels, static fn (int $v, string $k): bool => $v > 0 && Labels::isValid($k, $v), ARRAY_FILTER_USE_BOTH);
 	}
 
-	private function setLabel(string $kind, int $value): void {
-		switch ($kind) {
-			case Labels::RATING:
-				$this->setValue(self::XMP, 'Rating', (string)$value);
-				if ($this->getValue(self::MS, 'Rating') !== null) {
-					$this->setValue(self::MS, 'Rating', (string)[0, 1, 25, 50, 75, 99][$value]);
-				}
-				break;
-			case Labels::COLOR:
-				$this->setValue(self::DIGIKAM, 'ColorLabel', (string)$value);
-				if ($this->getValue(self::XMP, 'Label') !== null) {
-					$value === 0
-						? $this->remove(self::XMP, 'Label')
-						: $this->setValue(self::XMP, 'Label', self::COLOR_NAMES[$value]);
-				}
-				break;
-			case Labels::PICK:
-				$this->setValue(self::DIGIKAM, 'PickLabel', (string)$value);
-				break;
-		}
-	}
-
 	// ---- faces
 
 	/** @return list<Face> */
 	private function faces(): array {
-		$faces = array_column($this->mwgFaces(), 1);
-		return $faces !== [] ? $faces : array_column($this->microsoftFaces(), 1);
+		$faces = $this->mwgFaces();
+		return $faces !== [] ? $faces : $this->microsoftFaces();
 	}
 
-	/** @return list<array{0: \DOMElement, 1: Face}> */
+	/** @return list<Face> */
 	private function mwgFaces(): array {
 		$regions = $this->find(self::MWG, 'Regions');
 		if (!$regions instanceof \DOMElement) {
@@ -248,13 +155,13 @@ final class XmpDocument {
 			}
 			$face = $this->face((string)$this->fieldText($item, self::MWG, 'Name'), $values);
 			if ($face !== null) {
-				$result[] = [$item, $face];
+				$result[] = $face;
 			}
 		}
 		return $result;
 	}
 
-	/** @return list<array{0: \DOMElement, 1: Face}> */
+	/** @return list<Face> */
 	private function microsoftFaces(): array {
 		$info = $this->find(self::MP, 'RegionInfo');
 		if (!$info instanceof \DOMElement) {
@@ -269,7 +176,7 @@ final class XmpDocument {
 			[$x, $y, $w, $h] = $values;
 			$face = $this->face((string)$this->fieldText($item, self::MPREG, 'PersonDisplayName'), [$x + $w / 2, $y + $h / 2, $w, $h]);
 			if ($face !== null) {
-				$result[] = [$item, $face];
+				$result[] = $face;
 			}
 		}
 		return $result;
@@ -282,30 +189,6 @@ final class XmpDocument {
 			return null;
 		}
 		return new Face(trim($name), $x, $y, $w, $h);
-	}
-
-	private function changeFace(Face $target, string $name): void {
-		foreach ([[$this->mwgFaces(), self::MWG, 'Name'], [$this->microsoftFaces(), self::MPREG, 'PersonDisplayName']] as [$faces, $ns, $field]) {
-			foreach ($faces as [$item, $face]) {
-				if ($face->name !== $target->name || !$face->sameRegion($target)) {
-					continue;
-				}
-				if ($name === '') {
-					$item->parentNode?->removeChild($item);
-				} else {
-					$node = $this->field($item, $ns, $field);
-					if ($node === null) {
-						$holder = $this->child($item, self::RDF, 'Description') ?? $item;
-						if ($holder === $item && $item->getAttributeNS(self::RDF, 'parseType') !== 'Resource' && $this->elements($item) === []) {
-							throw new UnsupportedException('Face region has an unknown structure');
-						}
-						$node = $holder->appendChild($this->dom->createElementNS($ns, $this->prefix($ns) . ':' . $field));
-					}
-					$this->setText($node, $name);
-				}
-				break;
-			}
-		}
 	}
 
 	// ---- RDF access. A property may be an attribute or an element, both are valid.
@@ -369,75 +252,5 @@ final class XmpDocument {
 	/** @return list<string> */
 	private function getList(string $ns, string $name): array {
 		return array_map(static fn (\DOMElement $li): string => $li->textContent, $this->items($this->find($ns, $name)));
-	}
-
-	private function remove(string $ns, string $name): void {
-		while (($node = $this->find($ns, $name)) !== null) {
-			if ($node instanceof \DOMAttr) {
-				$node->ownerElement?->removeAttributeNode($node);
-			} else {
-				$node->parentNode?->removeChild($node);
-			}
-		}
-	}
-
-	private function setText(\DOMNode $node, string $text): void {
-		if ($node instanceof \DOMAttr) {
-			$node->value = htmlspecialchars($text, ENT_XML1 | ENT_COMPAT, 'UTF-8');
-			return;
-		}
-		while ($node->firstChild !== null) {
-			$node->removeChild($node->firstChild);
-		}
-		$node->appendChild($this->dom->createTextNode($text));
-	}
-
-	private function setValue(string $ns, string $name, string $value): void {
-		$this->setText($this->find($ns, $name) ?? $this->create($ns, $name), $value);
-	}
-
-	/** @param list<string> $values */
-	private function setList(string $ns, string $name, array $values): void {
-		$property = $this->find($ns, $name);
-		$ordered = $property instanceof \DOMElement ? $this->child($property, self::RDF, 'Seq') !== null : $ns === self::DIGIKAM;
-		$this->remove($ns, $name);
-		if ($values === []) {
-			return;
-		}
-		$list = $this->create($ns, $name)->appendChild($this->rdfElement($ordered ? 'Seq' : 'Bag'));
-		foreach ($values as $value) {
-			$this->setText($list->appendChild($this->rdfElement('li')), $value);
-		}
-	}
-
-	private function create(string $ns, string $name): \DOMElement {
-		$description = $this->child($this->rdf, self::RDF, 'Description');
-		if ($description === null) {
-			$description = $this->rdf->appendChild($this->rdfElement('Description'));
-			$description->setAttributeNS(self::RDF, $this->rdfPrefix() . ':about', '');
-		}
-		return $description->appendChild($this->dom->createElementNS($ns, $this->prefix($ns) . ':' . $name));
-	}
-
-	private function rdfPrefix(): string {
-		return $this->rdf->prefix ?: 'rdf';
-	}
-
-	private function rdfElement(string $name): \DOMElement {
-		return $this->dom->createElementNS(self::RDF, $this->rdfPrefix() . ':' . $name);
-	}
-
-	private function prefix(string $ns): string {
-		return match ($ns) {
-			self::DIGIKAM => 'digiKam',
-			self::MS => 'MicrosoftPhoto',
-			self::LR => 'lr',
-			self::MEDIAPRO => 'mediapro',
-			self::DC => 'dc',
-			self::XMP => 'xmp',
-			self::MWG => 'mwg-rs',
-			self::MPREG => 'MPReg',
-			default => throw new \LogicException('No prefix for ' . $ns),
-		};
 	}
 }

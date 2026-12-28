@@ -10,8 +10,6 @@ namespace OCA\DigikamSync\Metadata;
  * digiKam writes.
  */
 final class Face {
-	private const TOLERANCE = 0.005;
-
 	public function __construct(
 		public readonly string $name,
 		public readonly float $x,
@@ -19,13 +17,6 @@ final class Face {
 		public readonly float $w,
 		public readonly float $h,
 	) {
-	}
-
-	public function sameRegion(self $other): bool {
-		return abs($this->x - $other->x) < self::TOLERANCE
-			&& abs($this->y - $other->y) < self::TOLERANCE
-			&& abs($this->w - $other->w) < self::TOLERANCE
-			&& abs($this->h - $other->h) < self::TOLERANCE;
 	}
 
 	/**
