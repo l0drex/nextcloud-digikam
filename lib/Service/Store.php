@@ -147,6 +147,12 @@ class Store {
 		return $result;
 	}
 
+	/** @return list<int> synced files that have exactly this digiKam tag */
+	public function filesWithTag(string $path): array {
+		$key = mb_strtolower($path);
+		return array_keys(array_filter($this->tags(), static fn (array $tags): bool => in_array($key, array_map('mb_strtolower', $tags), true)));
+	}
+
 	/** @param array<string, int> $base */
 	public function saveState(string $userId, int $fileId, string $etag, array $base, ?string $error): void {
 		$json = json_encode((object)$base, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);

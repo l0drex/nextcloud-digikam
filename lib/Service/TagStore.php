@@ -88,13 +88,6 @@ class TagStore {
 		}
 	}
 
-	/** @return list<int> files that have this tag */
-	public function files(string $path): array {
-		$this->load();
-		$id = $this->ids[mb_strtolower($path)] ?? null;
-		return $id === null ? [] : array_map('intval', $this->mapper->getObjectIdsForTags((string)$id, 'files'));
-	}
-
 	/** @param list<int> $tagIds */
 	public function deleteUnused(array $tagIds): void {
 		foreach ($tagIds as $id) {

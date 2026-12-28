@@ -295,10 +295,8 @@ class SyncService {
 				continue;
 			}
 			$this->personTags[$key] = $path;
-			foreach ($this->tags->files($path) as $fileId) {
-				if ($this->store->state($fileId) !== null) {
-					$this->store->enqueue($userId, $fileId, true);
-				}
+			foreach ($this->store->filesWithTag($path) as $fileId) {
+				$this->store->enqueue($userId, $fileId, true);
 			}
 		}
 	}
