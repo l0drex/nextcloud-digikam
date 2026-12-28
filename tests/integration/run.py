@@ -195,6 +195,46 @@ check('the page loads', status == 200 and b'id="digikamsync"' in page, status)
 _, s = api(ALICE, 'GET', '/settings')
 check('no problems are reported', s['status']['failed'] == 0 and s['status']['queued'] == 0, s)
 
+# ---- favorites
+def favorites(user):
+    '''Names of the user's favorites, the way Photos finds them'''
+    body = f'''<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:basicsearch><d:select><d:prop><d:getetag/></d:prop></d:select>
+        <d:from><d:scope><d:href>/files/{user}</d:href><d:depth>infinity</d:depth></d:scope></d:from>
+        <d:where><d:eq><d:prop><oc:favorite/></d:prop><d:literal>1</d:literal></d:eq></d:where></d:basicsearch></d:searchrequest>'''.encode()
+    status, data, _ = request(user, 'SEARCH', '/remote.php/dav/', body, {'Content-Type': 'text/xml'})
+    return sorted(h.rsplit('/', 1)[1] for h in re.findall('<d:href>([^<]+)</d:href>', data.decode())) if status == 207 else status
+
+
+def favorite(user, name, on):
+    body = f'<d:propertyupdate xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:set><d:prop><oc:favorite>{on}</oc:favorite></d:prop></d:set></d:propertyupdate>'
+    return request(user, 'PROPPATCH', dav(user, name), body.encode(), {'Content-Type': 'text/xml'})[0]
+
+
+def stars(name, n):
+    put(ALICE, name, jpeg(re.sub(r'xmp:Rating="\d"', f'xmp:Rating="{n}"', XMP)))
+
+
+for name in ('s1.jpg', 's2.jpg', 's3.jpg'):
+    stars(name, 5)
+favorite(BOB, 's3.jpg', 1)
+sync()
+check('favorites are not touched until it is turned on', (favorites(BOB), favorites(ALICE)) == (['s3.jpg'], []), (favorites(BOB), favorites(ALICE)))
+api(BOB, 'PUT', '/settings', {'folder': '', 'favorites': True})
+sync()
+check('photos with 5 stars become favorites of a member without a folder', favorites(BOB) == ['s1.jpg', 's2.jpg', 's3.jpg'], favorites(BOB))
+check('other members keep their favorites', favorites(ALICE) == [] and favorites(READER) == [])
+favorite(BOB, 's1.jpg', 0)
+for name in ('s2.jpg', 's3.jpg'):
+    stars(name, 3)
+sync()
+check('fewer stars remove only favorites added by the app, a removed one stays removed', favorites(BOB) == ['s3.jpg'], favorites(BOB))
+stars('s2.jpg', 5)
+sync()
+check('5 stars again make it a favorite again', favorites(BOB) == ['s2.jpg', 's3.jpg'], favorites(BOB))
+api(BOB, 'PUT', '/settings', {'folder': '', 'favorites': False})
+sync()
+check('turning it off keeps only the own favorites', favorites(BOB) == ['s3.jpg'], favorites(BOB))
+
 # ---- Photos app, through Recognize
 def photos_key(user, keys={}):
     '''Recognize only answers the Photos app, which gets this key with its page'''
