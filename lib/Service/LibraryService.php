@@ -23,7 +23,6 @@ class LibraryService {
 	public function __construct(
 		private IRootFolder $root,
 		private Store $store,
-		private Settings $settings,
 		ICacheFactory $cacheFactory,
 	) {
 		$this->cache = $cacheFactory->createDistributed('digikamsync');
@@ -79,18 +78,7 @@ class LibraryService {
 		return $ids;
 	}
 
-	/** @param int $value 0 removes the label */
-	public function changeLabel(string $userId, int $fileId, string $kind, int $value): bool {
-		$file = $this->file($userId, $fileId);
-		if ($file === null || !$this->editable($file)) {
-			return false;
-		}
-		$this->store->setPendingLabel($fileId, $kind, $value);
-		$this->queue($fileId);
-		return true;
-	}
-
-	/** @return array{fileId: int, name: string, editable: bool, labels: object, faces: list<array>}|null */
+	/** @return array{fileId: int, name: string, labels: object, faces: list<array>}|null */
 	public function photo(string $userId, int $fileId): ?array {
 		$file = $this->file($userId, $fileId);
 		if ($file === null) {
@@ -99,75 +87,14 @@ class LibraryService {
 		return [
 			'fileId' => $fileId,
 			'name' => $file->getName(),
-			'editable' => $this->editable($file),
 			'labels' => (object)($this->store->labels($fileId)[$fileId] ?? []),
-			'faces' => array_values(array_filter(array_map($this->present(...), $this->store->faces($fileId)))),
+			'faces' => array_map($this->present(...), $this->store->faces($fileId)),
 		];
-	}
-
-	/** @return int number of faces that will be renamed */
-	public function rename(string $userId, string $oldName, string $newName): int {
-		$changed = 0;
-		$editable = [];
-		foreach ($this->visibleFaces($userId) as $face) {
-			if ($face['name'] !== $oldName) {
-				continue;
-			}
-			$id = $face['fileId'];
-			if (!isset($editable[$id])) {
-				$file = $this->file($userId, $id);
-				$editable[$id] = $file !== null && $this->editable($file);
-			}
-			if ($editable[$id]) {
-				$this->store->setPending($face['id'], Store::RENAME, $newName);
-				$this->queue($id);
-				$changed++;
-			}
-		}
-		return $changed;
-	}
-
-	/** @param string $name '' removes the face */
-	public function changeFace(string $userId, int $fileId, int $faceId, string $name): bool {
-		$file = $this->file($userId, $fileId);
-		if ($file === null || !$this->editable($file)) {
-			return false;
-		}
-		foreach ($this->store->faces($fileId) as $row) {
-			if ($row['id'] === $faceId) {
-				$this->store->setPending($faceId, $name === '' ? Store::REMOVE : Store::RENAME, $name);
-				$this->queue($fileId);
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/** "/" and "|" separate the levels of a tag inside the photo */
-	public static function isValidName(string $name): bool {
-		return trim($name) !== '' && mb_check_encoding($name, 'UTF-8') && mb_strlen($name) <= 200
-			&& !preg_match('#[/|\x00-\x1F]#u', $name);
-	}
-
-	private function queue(int $fileId): void {
-		$state = $this->store->state($fileId);
-		if ($state !== null) {
-			$this->store->enqueue($state['user'], $fileId, true);
-		}
 	}
 
 	private function file(string $userId, int $fileId): ?File {
 		$node = $this->root->getUserFolder($userId)->getFirstNodeById($fileId);
 		return $node instanceof File ? $node : null;
-	}
-
-	/** The person editing needs write access, and whoever set up the sync must allow writing */
-	private function editable(File $file): bool {
-		$state = $this->store->state($file->getId());
-		return $state !== null
-			&& $this->settings->writeBack($state['user'])
-			&& $file->isUpdateable()
-			&& $file->getMimeType() === 'image/jpeg';
 	}
 
 	/** @return array<int, array<string, int>> file id => label kind => value */
@@ -185,8 +112,8 @@ class LibraryService {
 		$visible = $this->visibleFiles($userId);
 		$result = [];
 		foreach ($rows as $row) {
-			if (isset($visible[$row['fileId']]) && ($face = $this->present($row)) !== null) {
-				$result[] = $face;
+			if (isset($visible[$row['fileId']])) {
+				$result[] = $this->present($row);
 			}
 		}
 		return $result;
@@ -217,14 +144,11 @@ class LibraryService {
 		return array_fill_keys($visible, true);
 	}
 
-	private function present(array $row): ?array {
-		if ($row['pending'] === Store::REMOVE) {
-			return null;
-		}
+	private function present(array $row): array {
 		return [
 			'id' => $row['id'],
 			'fileId' => $row['fileId'],
-			'name' => $row['pending'] === Store::RENAME ? $row['newName'] : $row['face']->name,
+			'name' => $row['face']->name,
 		] + $row['face']->toDisplay($row['orientation']);
 	}
 }

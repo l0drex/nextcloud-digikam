@@ -11,9 +11,8 @@
 .dks-crop img { position: absolute; max-width: none; height: auto; visibility: hidden; }
 #digikamsync .dks-photo { display: block; width: 100%; aspect-ratio: 1; padding: 0; margin: 0; overflow: hidden; border-radius: var(--border-radius-large); }
 .dks-photo img { width: 100%; height: 100%; object-fit: cover; }
-.dks-dialog, .dks-viewer { margin: auto; padding: 16px; border: 0; border-radius: var(--border-radius-large); background: var(--color-main-background); color: var(--color-main-text); }
-.dks-dialog input { width: 100%; }
-.dks-dialog::backdrop, .dks-viewer::backdrop { background: rgb(0 0 0 / 60%); }
+.dks-viewer { margin: auto; padding: 16px; border: 0; border-radius: var(--border-radius-large); background: var(--color-main-background); color: var(--color-main-text); }
+.dks-viewer::backdrop { background: rgb(0 0 0 / 60%); }
 .dks-viewer { max-width: 95vw; }
 .dks-stage { position: relative; width: fit-content; margin: 12px auto; }
 .dks-stage img { display: block; max-width: 100%; max-height: 65vh; }

@@ -80,26 +80,6 @@
 		return el('p', { className: isError ? 'dks-error' : 'dks-hint', role: isError ? 'alert' : 'status' }, text)
 	}
 
-	function askName(title, value) {
-		return new Promise((resolve) => {
-			const input = el('input', { type: 'text', value, maxLength: 200, 'aria-label': 'Name' })
-			const dialog = el('dialog', { className: 'dks-dialog' },
-				el('form', { method: 'dialog', onsubmit: () => { dialog.returnValue = 'save' } },
-					el('h3', {}, title), input,
-					el('div', { className: 'dks-row' },
-						el('button', { type: 'button', onclick: () => dialog.close('') }, 'Cancel'),
-						el('button', { type: 'submit', className: 'primary' }, 'Save'))))
-			dialog.addEventListener('close', () => {
-				dialog.remove()
-				const name = input.value.trim()
-				resolve(dialog.returnValue === 'save' && name !== '' && name !== value ? name : null)
-			})
-			document.body.append(dialog)
-			dialog.showModal()
-			input.select()
-		})
-	}
-
 	// ---- views
 
 	function photoGrid(ids) {
@@ -147,46 +127,28 @@
 
 	async function personView(name) {
 		const ids = await api('GET', '/people/photos?name=' + encodeURIComponent(name))
-		const status = el('div')
-		const rename = async () => {
-			const newName = await askName(`Rename ${displayName(name)}`, name)
-			if (newName === null) {
-				return
-			}
-			try {
-				await api('POST', '/people/rename', { name, newName })
-				location.hash = '#person/' + encodeURIComponent(newName)
-			} catch (error) {
-				status.replaceChildren(message(error.message, true))
-			}
-		}
 		show(
 			el('div', { className: 'dks-row' },
 				el('a', { className: 'button', href: '#' }, 'Back'),
-				el('h2', {}, displayName(name)),
-				name === '' ? null : el('button', { onclick: rename }, 'Rename')),
-			status,
+				el('h2', {}, displayName(name))),
 			photoGrid(ids),
 		)
 	}
 
 	async function photoView(fileId) {
 		const dialog = el('dialog', { className: 'dks-viewer' })
-		dialog.addEventListener('close', () => { dialog.remove(); route() })
-		const render = (photo, error = null) => {
-			const change = async (action) => {
-				try {
-					render(await action())
-				} catch (e) {
-					render(photo, e.message)
-				}
-			}
-			const url = `/photos/${fileId}/faces/`
-			dialog.replaceChildren(
+		dialog.addEventListener('close', () => dialog.remove())
+		const close = el('button', { onclick: () => dialog.close() }, 'Close')
+		try {
+			const photo = await api('GET', '/photos/' + fileId)
+			const labels = Object.entries(LABELS)
+				.filter(([kind]) => photo.labels[kind])
+				.map(([kind, { title, values }]) => el('span', {}, `${title}: ${values[photo.labels[kind]]}`))
+			dialog.append(
 				el('div', { className: 'dks-row' },
 					el('h3', {}, photo.name),
 					el('a', { className: 'button', href: OC.generateUrl('/f/' + fileId) }, 'Show in Files'),
-					el('button', { onclick: () => dialog.close() }, 'Close')),
+					close),
 				el('div', { className: 'dks-stage' },
 					el('img', { src: preview(fileId, 2048), alt: photo.name }),
 					...photo.faces.filter((face) => face.w > 0).map((face) => el('span', {
@@ -194,29 +156,12 @@
 						title: displayName(face.name),
 						style: { left: face.x * 100 + '%', top: face.y * 100 + '%', width: face.w * 100 + '%', height: face.h * 100 + '%' },
 					}, el('span', {}, displayName(face.name))))),
-				...(error ? [message(error, true)] : []),
-				el('div', { className: 'dks-row dks-labels' }, ...Object.entries(LABELS).map(([kind, { title, values }]) => el('label', {}, `${title} `,
-					el('select', {
-						disabled: !photo.editable,
-						onchange: (event) => change(() => api('PUT', `/photos/${fileId}/labels/${kind}`, { value: Number(event.target.value) })),
-					}, ...values.map((name, value) => el('option', { value, selected: value === (photo.labels[kind] ?? 0) }, name ?? 'None')))))),
-				el('ul', { className: 'dks-faces' }, ...photo.faces.map((face) => el('li', { className: 'dks-row' },
-					el('span', {}, displayName(face.name)),
-					photo.editable ? el('button', {
-						onclick: async () => {
-							const name = await askName('Who is this?', face.name)
-							if (name !== null) {
-								change(() => api('PUT', url + face.id, { name }))
-							}
-						},
-					}, 'Change') : null,
-					photo.editable ? el('button', { onclick: () => change(() => api('DELETE', url + face.id)) }, 'Remove') : null))),
+				el('div', { className: 'dks-row dks-labels' }, ...labels),
+				el('ul', { className: 'dks-row dks-faces' }, ...photo.faces.map((face) => el('li', {},
+					el('a', { className: 'button', href: '#person/' + encodeURIComponent(face.name), onclick: () => dialog.close() }, displayName(face.name))))),
 			)
-		}
-		try {
-			render(await api('GET', '/photos/' + fileId))
 		} catch (error) {
-			dialog.append(message('This photo is not available.', true), el('button', { onclick: () => dialog.close() }, 'Close'))
+			dialog.append(message('This photo is not available.', true), close)
 		}
 		document.body.append(dialog)
 		dialog.showModal()
@@ -225,7 +170,6 @@
 	async function settingsView() {
 		const settings = await api('GET', '/settings')
 		const folder = el('input', { type: 'text', id: 'dks-folder', value: settings.folder, placeholder: '/Photos' })
-		const writeBack = el('input', { type: 'checkbox', id: 'dks-write', checked: settings.writeBack, className: 'checkbox' })
 		const photosApp = el('input', { type: 'checkbox', id: 'dks-photos', checked: settings.photosApp, className: 'checkbox' })
 		const photosHint = {
 			'': 'Everyone who can access the photos sees the people there too. New people can take a few minutes to appear.',
@@ -248,14 +192,13 @@
 				className: 'dks-settings',
 				onsubmit: (event) => {
 					event.preventDefault()
-					act(() => api('PUT', '/settings', { folder: folder.value, writeBack: writeBack.checked, photosApp: photosApp.checked }),
+					act(() => api('PUT', '/settings', { folder: folder.value, photosApp: photosApp.checked }),
 						'Saved. The sync starts with the next background job.')
 				},
 			},
 			el('label', { htmlFor: 'dks-folder' }, 'Photo folder'), folder,
 			message('For a group folder, only one member needs to choose it. All members then see the people and labels in it. Leave empty to turn the sync off.'),
-			el('div', {}, writeBack, el('label', { htmlFor: 'dks-write' }, 'Write changes from Nextcloud into the photos')),
-			message('Off: digiKam decides, Nextcloud only shows its data. On: tags, names and labels that anyone with write access changes in Nextcloud are saved inside the JPEG files. Keep a backup.'),
+			message('The app only reads your photos. Tags, names and labels are changed in digiKam.'),
 			el('div', {}, photosApp, el('label', { htmlFor: 'dks-photos' }, 'Show people in the Photos app')),
 			message(photosHint),
 			message('Tag names are visible to all users of this Nextcloud, even if they cannot see the photos.'),

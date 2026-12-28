@@ -6,7 +6,6 @@ namespace OCA\DigikamSync\Controller;
 
 use OCA\DigikamSync\AppInfo\Application;
 use OCA\DigikamSync\BackgroundJob\CrawlUserJob;
-use OCA\DigikamSync\Metadata\Labels;
 use OCA\DigikamSync\Service\LibraryService;
 use OCA\DigikamSync\Service\PhotosBridge;
 use OCA\DigikamSync\Service\Settings;
@@ -41,7 +40,6 @@ class ApiController extends Controller {
 	public function getSettings(): JSONResponse {
 		return new JSONResponse([
 			'folder' => $this->settings->folder($this->userId),
-			'writeBack' => $this->settings->writeBack($this->userId),
 			'photosApp' => $this->settings->photosApp($this->userId),
 			'photosAppProblem' => $this->photos->problem(),
 			'status' => $this->store->status($this->userId),
@@ -50,7 +48,7 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'PUT', url: '/api/settings')]
-	public function saveSettings(string $folder, bool $writeBack, bool $photosApp = false): JSONResponse {
+	public function saveSettings(string $folder, bool $photosApp = false): JSONResponse {
 		$folder = trim($folder, "/ \t");
 		if ($folder !== '') {
 			try {
@@ -63,15 +61,11 @@ class ApiController extends Controller {
 			}
 			$folder = '/' . $folder;
 		}
-		$changed = $writeBack !== $this->settings->writeBack($this->userId);
-		$this->settings->save($this->userId, $folder, $writeBack, $photosApp);
+		$this->settings->save($this->userId, $folder, $photosApp);
 		$this->photos->markOutdated();
 		if ($folder === '') {
 			$this->store->forgetUser($this->userId);
 		} else {
-			if ($changed) {
-				$this->store->resetState($this->userId);
-			}
 			$this->jobs->add(CrawlUserJob::class, ['user' => $this->userId]);
 		}
 		return $this->getSettings();
@@ -109,56 +103,10 @@ class ApiController extends Controller {
 	}
 
 	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'PUT', url: '/api/photos/{fileId}/labels/{kind}', requirements: ['fileId' => '\d+'])]
-	public function changeLabel(int $fileId, string $kind, int $value): JSONResponse {
-		if (!Labels::isValid($kind, $value)) {
-			return $this->error('This label does not exist');
-		}
-		return $this->library->changeLabel($this->userId, $fileId, $kind, $value)
-			? new JSONResponse($this->library->photo($this->userId, $fileId))
-			: $this->error('You cannot change this photo', Http::STATUS_FORBIDDEN);
-	}
-
-	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/photos/{fileId}', requirements: ['fileId' => '\d+'])]
 	public function photo(int $fileId): JSONResponse {
 		$photo = $this->library->photo($this->userId, $fileId);
 		return $photo === null ? new JSONResponse([], Http::STATUS_NOT_FOUND) : new JSONResponse($photo);
-	}
-
-	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'POST', url: '/api/people/rename')]
-	public function rename(string $name, string $newName): JSONResponse {
-		$newName = trim($newName);
-		if (!LibraryService::isValidName($newName)) {
-			return $this->error('This name cannot be used');
-		}
-		$changed = $this->library->rename($this->userId, $name, $newName);
-		return $changed === 0
-			? $this->error('You cannot change any of these photos', Http::STATUS_FORBIDDEN)
-			: new JSONResponse(['changed' => $changed]);
-	}
-
-	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'PUT', url: '/api/photos/{fileId}/faces/{faceId}', requirements: ['fileId' => '\d+', 'faceId' => '\d+'])]
-	public function changeFace(int $fileId, int $faceId, string $name): JSONResponse {
-		$name = trim($name);
-		if (!LibraryService::isValidName($name)) {
-			return $this->error('This name cannot be used');
-		}
-		return $this->applyFace($fileId, $faceId, $name);
-	}
-
-	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'DELETE', url: '/api/photos/{fileId}/faces/{faceId}', requirements: ['fileId' => '\d+', 'faceId' => '\d+'])]
-	public function removeFace(int $fileId, int $faceId): JSONResponse {
-		return $this->applyFace($fileId, $faceId, '');
-	}
-
-	private function applyFace(int $fileId, int $faceId, string $name): JSONResponse {
-		return $this->library->changeFace($this->userId, $fileId, $faceId, $name)
-			? new JSONResponse($this->library->photo($this->userId, $fileId))
-			: $this->error('You cannot change this photo', Http::STATUS_FORBIDDEN);
 	}
 
 	private function error(string $message, int $status = Http::STATUS_BAD_REQUEST): JSONResponse {
