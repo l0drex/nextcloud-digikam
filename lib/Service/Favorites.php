@@ -14,9 +14,9 @@ use OCP\IUserManager;
 use Psr\Log\LoggerInterface;
 
 /**
- * Makes photos with five stars favorites, for the users who want that.
+ * Makes files with five stars favorites, for the users who want that.
  *
- * Every photo is handled once: a favorite that the user removes stays removed,
+ * Every file is handled once: a favorite that the user removes stays removed,
  * and favorites that the user added are never taken away.
  */
 class Favorites {
@@ -35,7 +35,7 @@ class Favorites {
 	) {
 	}
 
-	/** Have the next run() compare all photos */
+	/** Have the next run() compare all files */
 	public function markOutdated(): void {
 		$this->config->setValueBool(Application::APP_ID, self::OUTDATED, true);
 	}
@@ -60,8 +60,8 @@ class Favorites {
 
 	/** Remove all favorites that this app added */
 	public function clear(): void {
-		foreach ($this->handled() as $userId => $photos) {
-			$this->update((string)$userId, false, $photos, []);
+		foreach ($this->handled() as $userId => $files) {
+			$this->update((string)$userId, false, $files, []);
 		}
 	}
 
@@ -74,7 +74,7 @@ class Favorites {
 
 	/**
 	 * @param array<int, bool> $handled file id => whether this app made it a favorite
-	 * @param array<int, mixed> $best file ids of all photos with five stars
+	 * @param array<int, mixed> $best file ids of all files with five stars
 	 */
 	private function update(string $userId, bool $enabled, array $handled, array $best): void {
 		$tags = $this->users->userExists($userId) ? $this->tags->load('files', [], false, $userId) : null;
@@ -82,13 +82,13 @@ class Favorites {
 			$this->forgetUser($userId);
 			return;
 		}
-		// Photos that only are out of reach right now, such as on a disk that is not mounted, stay
+		// Files that only are out of reach right now, such as on a disk that is not mounted, stay
 		foreach ($enabled ? array_diff_key($handled, $best) : $handled as $fileId => $added) {
 			if ($added) {
 				try {
 					$tags->removeFromFavorites($fileId);
 				} catch (\Throwable $e) {
-					// The photo is gone, and its favorite with it
+					// The file is gone, and its favorite with it
 					$this->logger->debug('Could not remove a favorite', ['exception' => $e, 'app' => Application::APP_ID]);
 				}
 			}
@@ -102,7 +102,7 @@ class Favorites {
 			return;
 		}
 		$favorites = array_fill_keys($tags->getFavorites() ?: [], true);
-		foreach ($this->library->photosWithLabel($userId, Labels::RATING, Labels::MAX[Labels::RATING]) as $fileId) {
+		foreach ($this->library->filesWithLabel($userId, Labels::RATING, Labels::MAX[Labels::RATING]) as $fileId) {
 			if (isset($handled[$fileId])) {
 				continue;
 			}

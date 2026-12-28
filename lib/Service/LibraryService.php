@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace OCA\FileMetadata\Service;
 
+use OC\Files\Search\SearchComparison;
+use OC\Files\Search\SearchQuery;
 use OCA\FileMetadata\Metadata\Labels;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
+use OCP\Files\Search\ISearchComparison;
 use OCP\ICache;
 use OCP\ICacheFactory;
 
@@ -17,15 +20,39 @@ use OCP\ICacheFactory;
  */
 class LibraryService {
 	private const CACHE_SECONDS = 300;
+	private const SEARCH_SIZE = 500;
 
 	private ICache $cache;
 
 	public function __construct(
 		private IRootFolder $root,
 		private Store $store,
+		private DetailsStore $details,
 		ICacheFactory $cacheFactory,
 	) {
 		$this->cache = $cacheFactory->createDistributed('filemetadata');
+	}
+
+	/** @return list<int> ids of all files with metadata, newest first */
+	public function files(string $userId): array {
+		$ids = array_keys($this->visibleFiles($userId));
+		rsort($ids);
+		return $ids;
+	}
+
+	/**
+	 * @param list<int> $fileIds
+	 * @return list<array{fileId: int, name: string, mime: string}>
+	 */
+	public function describe(string $userId, array $fileIds): array {
+		$files = $this->visibleFiles($userId);
+		$result = [];
+		foreach ($fileIds as $fileId) {
+			if (isset($files[$fileId])) {
+				$result[] = ['fileId' => $fileId] + $files[$fileId];
+			}
+		}
+		return $result;
 	}
 
 	/** @return list<array{name: string, count: int, cover: array}> */
@@ -49,7 +76,7 @@ class LibraryService {
 	}
 
 	/** @return list<int> file ids, newest first */
-	public function photosOfPerson(string $userId, string $name): array {
+	public function filesOfPerson(string $userId, string $name): array {
 		$ids = [];
 		foreach ($this->visibleFaces($userId) as $face) {
 			if ($face['name'] === $name) {
@@ -60,7 +87,7 @@ class LibraryService {
 		return array_keys($ids);
 	}
 
-	/** @return array<string, array<int, int>> label kind => value => number of photos */
+	/** @return array<string, array<int, int>> label kind => value => number of files */
 	public function labels(string $userId): array {
 		$result = array_fill_keys(array_keys(Labels::MAX), []);
 		foreach ($this->visibleLabels($userId) as $labels) {
@@ -72,24 +99,24 @@ class LibraryService {
 	}
 
 	/** @return list<int> file ids, newest first */
-	public function photosWithLabel(string $userId, string $kind, int $value): array {
+	public function filesWithLabel(string $userId, string $kind, int $value): array {
 		$ids = array_keys(array_filter($this->visibleLabels($userId), static fn (array $l): bool => ($l[$kind] ?? 0) === $value));
 		rsort($ids);
 		return $ids;
 	}
 
-	/** @return list<array{path: string, count: int}> digiKam's tags, parents before their children */
+	/** @return list<array{path: string, count: int}> parents before their children */
 	public function tags(string $userId): array {
 		return $this->visibleTags($userId)->counts();
 	}
 
 	/** @return list<int> file ids of the tag and all tags below it, newest first */
-	public function photosWithTag(string $userId, string $path): array {
+	public function filesWithTag(string $userId, string $path): array {
 		return $this->visibleTags($userId)->files($path);
 	}
 
-	/** @return array{fileId: int, name: string, tags: list<string>, labels: object, faces: list<array>}|null */
-	public function photo(string $userId, int $fileId): ?array {
+	/** @return array{fileId: int, name: string, mime: string, size: int|float, modified: int, details: object, tags: list<string>, labels: object, faces: list<array>}|null */
+	public function details(string $userId, int $fileId): ?array {
 		$file = $this->file($userId, $fileId);
 		if ($file === null) {
 			return null;
@@ -97,6 +124,10 @@ class LibraryService {
 		return [
 			'fileId' => $fileId,
 			'name' => $file->getName(),
+			'mime' => $file->getMimeType(),
+			'size' => $file->getSize(),
+			'modified' => $file->getMTime(),
+			'details' => (object)$this->details->get($file),
 			'tags' => array_map('strval', array_keys($this->store->state($fileId)['base'] ?? [])),
 			'labels' => (object)($this->store->labels($fileId)[$fileId] ?? []),
 			'faces' => array_map($this->present(...), $this->store->faces($fileId)),
@@ -139,7 +170,7 @@ class LibraryService {
 	 * Searching goes through Nextcloud's own access rules, including the
 	 * advanced permissions of group folders.
 	 *
-	 * @return array<int, true> files with faces, labels or tags that the user can access
+	 * @return array<int, array{name: string, mime: string}> files with metadata that the user can access
 	 */
 	private function visibleFiles(string $userId): array {
 		$fileIds = $this->store->indexedFiles();
@@ -147,17 +178,18 @@ class LibraryService {
 		$cached = $this->cache->get($key);
 		// Search again if a file was synced since the last search
 		if (is_array($cached) && array_diff($fileIds, $cached['checked']) === []) {
-			return array_fill_keys($cached['visible'], true);
+			return array_intersect_key($cached['visible'], array_flip($fileIds));
 		}
-		$found = [];
-		foreach (['image', 'video'] as $type) {
-			foreach ($this->root->getUserFolder($userId)->searchByMime($type) as $node) {
-				$found[] = $node->getId();
+		$folder = $this->root->getUserFolder($userId);
+		$visible = [];
+		foreach (array_chunk($fileIds, self::SEARCH_SIZE) as $chunk) {
+			$query = new SearchQuery(new SearchComparison(ISearchComparison::COMPARE_IN, 'fileid', $chunk), 0, 0, []);
+			foreach ($folder->search($query) as $node) {
+				$visible[$node->getId()] = ['name' => $node->getName(), 'mime' => $node->getMimeType()];
 			}
 		}
-		$visible = array_values(array_intersect($fileIds, $found));
 		$this->cache->set($key, ['checked' => $fileIds, 'visible' => $visible], self::CACHE_SECONDS);
-		return array_fill_keys($visible, true);
+		return $visible;
 	}
 
 	private function present(array $row): array {

@@ -28,7 +28,7 @@ class Settings {
 		return array_values(array_filter($this->users(), $this->photosApp(...)));
 	}
 
-	/** Make photos with five stars favorites of this user */
+	/** Make files with five stars favorites of this user */
 	public function favorites(string $userId): bool {
 		return $this->config->getValueBool($userId, Application::APP_ID, 'favorites');
 	}

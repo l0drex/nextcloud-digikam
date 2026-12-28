@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FileMetadata\Service;
 
-/** Photos by digiKam tag. A tag includes the photos of all tags below it. */
+/** Files by tag. A tag includes the files of all tags below it. */
 final class TagTree {
 	/** @var array<string, array{path: string, files: array<int, true>}> by lower case path */
 	private array $tags = [];
