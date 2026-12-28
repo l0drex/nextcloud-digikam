@@ -32,7 +32,7 @@ Requires Nextcloud 35. The interface has to be built, which needs [Node.js](http
 
 ```sh
 cd /path/to/nextcloud/custom_apps
-git clone -b dev https://github.com/l0drex/nextcloud-digikam.git filemetadata
+git clone -b dev https://github.com/l0drex/nextcloud-metadata-sync.git filemetadata
 (cd filemetadata && npm ci --ignore-scripts && npm run build)
 php /path/to/nextcloud/occ app:enable filemetadata
 ```

@@ -13,7 +13,7 @@ No face recognition runs on the server.]]></description>
 	<namespace>FileMetadata</namespace>
 	<category>files</category>
 	<category>multimedia</category>
-	<bugs>https://github.com/l0drex/nextcloud-digikam/issues</bugs>
+	<bugs>https://github.com/l0drex/nextcloud-metadata-sync/issues</bugs>
 	<dependencies>
 		<php min-version="8.2"/>
 		<lib>dom</lib>
