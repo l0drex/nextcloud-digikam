@@ -16,15 +16,19 @@ Tags that digiKam only uses internally are ignored.
 
 ## Install
 
-Requires Nextcloud 35. There is no build step:
+Requires Nextcloud 35. The interface has to be built, which needs [Node.js](https://nodejs.org) 22 or newer:
 
 ```sh
 cd /path/to/nextcloud/custom_apps
 git clone -b dev https://github.com/l0drex/nextcloud-digikam.git digikamsync
+(cd digikamsync && npm ci --ignore-scripts && npm run build)
 php /path/to/nextcloud/occ app:enable digikamsync
 ```
 
-The directory has to be called `digikamsync`.
+The directory has to be called `digikamsync`. If the server has no Node.js, build on another computer and copy the `js` and
+`css` folders. `node_modules` is only needed for building.
+
+To update, run `git pull`, build again, and then run `php occ upgrade`.
 
 Open **digiKam** in Nextcloud, go to **Settings** and choose the photo folder. The first sync runs in the background,
 which needs [cron](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/background_jobs_configuration.html).
