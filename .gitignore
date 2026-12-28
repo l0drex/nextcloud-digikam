@@ -1,3 +1,6 @@
 /vendor/
 /composer.lock
 .phpunit*
+/node_modules/
+/js/
+/css/
