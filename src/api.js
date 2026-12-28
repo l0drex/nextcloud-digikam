@@ -10,17 +10,15 @@ const request = async (method, path, options = {}) => {
 }
 
 export const getPeople = () => request('get', '/people')
-export const getFilesOfPerson = (name) => request('get', '/people/files', { params: { name } })
+export const getPhotosOfPerson = (name) => request('get', '/people/photos', { params: { name } })
 export const getLabels = () => request('get', '/labels')
-export const getFilesWithLabel = (kind, value) => request('get', `/labels/${kind}/${value}`)
+export const getPhotosWithLabel = (kind, value) => request('get', `/labels/${kind}/${value}`)
 export const getTags = () => request('get', '/tags')
-export const getFilesWithTag = (path) => request('get', '/tags/files', { params: { path } })
-export const getFiles = () => request('get', '/files')
-export const getFile = (fileId) => request('get', `/files/${fileId}`)
+export const getPhotosWithTag = (path) => request('get', '/tags/photos', { params: { path } })
+export const getPhoto = (fileId) => request('get', `/photos/${fileId}`)
 export const getSettings = () => request('get', '/settings')
 export const saveSettings = (folder, photosApp, favorites) => request('put', '/settings', { data: { folder, photosApp, favorites } })
 export const startSync = () => request('post', '/sync')
 
-/** Falls back to an icon of the file type */
-export const previewUrl = (fileId, size) => generateUrl('/core/preview') + `?fileId=${fileId}&x=${size}&y=${size}&a=1&mimeFallback=true`
+export const previewUrl = (fileId, size) => generateUrl('/core/preview') + `?fileId=${fileId}&x=${size}&y=${size}&a=1`
 export const fileUrl = (fileId) => generateUrl('/f/{fileId}', { fileId })

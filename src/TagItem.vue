@@ -32,7 +32,7 @@ const props = defineProps({
 })
 
 const open = ref(false)
-// Always show the current tag, also when it was opened from a file
+// Always show the current tag, also when it was opened from a photo
 watch(() => props.current, (current) => {
 	if (current.startsWith(props.tag.path + '/')) {
 		open.value = true

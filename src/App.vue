@@ -2,17 +2,12 @@
 	<NcContent app-name="filemetadata">
 		<NcAppNavigation aria-label="Metadata">
 			<template #list>
-				<NcAppNavigationItem name="All files" href="#" :active="view.type === 'files'">
-					<template #icon>
-						<NcIconSvgWrapper :path="mdiFileMultipleOutline" />
-					</template>
-				</NcAppNavigationItem>
-				<NcAppNavigationItem v-if="people.length" name="People" href="#people" :active="view.type === 'people' || view.type === 'person'">
+				<NcAppNavigationItem name="People" href="#" :active="view.type === 'people' || view.type === 'person'">
 					<template #icon>
 						<NcIconSvgWrapper :path="mdiAccountMultipleOutline" />
 					</template>
 					<template #counter>
-						<NcCounterBubble :count="people.length" />
+						<NcCounterBubble v-if="people.length" :count="people.length" />
 					</template>
 				</NcAppNavigationItem>
 				<template v-if="tags.length">
@@ -51,7 +46,7 @@
 		<NcAppContent :page-heading="title">
 			<div class="page">
 				<div class="page__header">
-					<NcButton v-if="view.type === 'person'" href="#people" variant="tertiary" aria-label="Back to all people">
+					<NcButton v-if="view.type === 'person'" href="#" variant="tertiary" aria-label="Back to all people">
 						<template #icon>
 							<NcIconSvgWrapper :path="mdiArrowLeft" directional />
 						</template>
@@ -60,14 +55,14 @@
 				</div>
 				<NcNoteCard v-if="error" type="error" :text="error" />
 				<NcLoadingIcon v-else-if="loading" :size="48" />
-				<PeopleGrid v-else-if="view.type === 'people'" :people="people" />
-				<FileGrid v-else-if="view.type !== 'files' || files.length" :files="files" @open="openFile = $event" />
+				<PhotoGrid v-else-if="view.type !== 'people'" :file-ids="photos" @open="openPhoto = $event" />
+				<PeopleGrid v-else-if="people.length" :people="people" />
 				<NcEmptyContent
 					v-else
-					name="No metadata yet"
-					description="Choose a folder, or ask the person who manages the shared folder to do so. New files appear after the next background job.">
+					name="No people yet"
+					description="Choose your photo folder, or ask the person who manages the shared folder to do so. New photos appear after the next background job.">
 					<template #icon>
-						<NcIconSvgWrapper :path="mdiFileMultipleOutline" />
+						<NcIconSvgWrapper :path="mdiAccountMultipleOutline" />
 					</template>
 					<template #action>
 						<NcButton variant="primary" @click="settingsOpen = true">
@@ -78,13 +73,13 @@
 			</div>
 		</NcAppContent>
 
-		<FileViewer v-if="openFile !== null" :file-id="openFile" @close="openFile = null" />
+		<PhotoViewer v-if="openPhoto !== null" :file-id="openPhoto" @close="openPhoto = null" />
 		<SettingsDialog v-model:open="settingsOpen" />
 	</NcContent>
 </template>
 
 <script setup>
-import { mdiAccountMultipleOutline, mdiArrowLeft, mdiCogOutline, mdiFileMultipleOutline } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiArrowLeft, mdiCogOutline } from '@mdi/js'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
@@ -97,12 +92,12 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import FileGrid from './FileGrid.vue'
-import FileViewer from './FileViewer.vue'
 import PeopleGrid from './PeopleGrid.vue'
+import PhotoGrid from './PhotoGrid.vue'
+import PhotoViewer from './PhotoViewer.vue'
 import SettingsDialog from './SettingsDialog.vue'
 import TagItem from './TagItem.vue'
-import { getFiles, getFilesOfPerson, getFilesWithLabel, getFilesWithTag, getLabels, getPeople, getTags } from './api.js'
+import { getLabels, getPeople, getPhotosOfPerson, getPhotosWithLabel, getPhotosWithTag, getTags } from './api.js'
 import { COLORS, displayName, LABELS, tagTitle, tagTree } from './labels.js'
 
 // Shallow, so that load() can compare the objects themselves
@@ -110,14 +105,13 @@ const view = shallowRef(parseHash())
 const people = ref([])
 const tags = ref([])
 const labels = ref({})
-const files = shallowRef([])
+const photos = ref([])
 const loading = ref(true)
 const error = ref('')
-const openFile = ref(null)
+const openPhoto = ref(null)
 const settingsOpen = ref(false)
 
 const title = computed(() => ({
-	files: () => 'All files',
 	people: () => 'People',
 	person: () => displayName(view.value.name),
 	tag: () => tagTitle(view.value.path),
@@ -141,13 +135,13 @@ function parseHash() {
 		try {
 			return { type, [type === 'tag' ? 'path' : 'name']: decodeURIComponent(rest.join('/')) }
 		} catch {
-			return { type: 'files' }
+			return { type: 'people' }
 		}
 	}
 	if (type === 'label' && LABELS[rest[0]]?.values[rest[1]]) {
 		return { type, kind: rest[0], value: Number(rest[1]) }
 	}
-	return { type: type === 'people' ? type : 'files' }
+	return { type: 'people' }
 }
 
 async function loadOverview() {
@@ -157,28 +151,27 @@ async function loadOverview() {
 	labels.value = newLabels
 }
 
-const loadFiles = {
-	files: getFiles,
-	people: () => [],
-	person: ({ name }) => getFilesOfPerson(name),
-	tag: ({ path }) => getFilesWithTag(path),
-	label: ({ kind, value }) => getFilesWithLabel(kind, value),
+const loadPhotos = {
+	person: ({ name }) => getPhotosOfPerson(name),
+	tag: ({ path }) => getPhotosWithTag(path),
+	label: ({ kind, value }) => getPhotosWithLabel(kind, value),
 }
 
 async function load() {
 	const current = view.value = parseHash()
-	openFile.value = null
+	openPhoto.value = null
 	loading.value = true
 	error.value = ''
 	try {
-		// The start page also refreshes the sidebar
-		const [newFiles] = await Promise.all([
-			loadFiles[current.type](current),
-			current.type === 'files' || current.type === 'people' ? loadOverview() : null,
-		])
+		let ids = []
+		if (current.type === 'people') {
+			await loadOverview()
+		} else {
+			ids = await loadPhotos[current.type](current)
+		}
 		// Something else may have been opened in the meantime
 		if (view.value === current) {
-			files.value = newFiles
+			photos.value = ids
 		}
 	} catch (e) {
 		if (view.value === current) {
@@ -194,7 +187,7 @@ async function load() {
 onMounted(() => {
 	window.addEventListener('hashchange', load)
 	load()
-	if (view.value.type !== 'files' && view.value.type !== 'people') {
+	if (view.value.type !== 'people') {
 		loadOverview().catch((e) => { error.value = e.message })
 	}
 })
