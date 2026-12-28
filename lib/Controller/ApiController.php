@@ -83,6 +83,12 @@ class ApiController extends Controller {
 	}
 
 	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/images')]
+	public function images(): JSONResponse {
+		return new JSONResponse($this->library->images($this->userId));
+	}
+
+	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/people')]
 	public function people(): JSONResponse {
 		return new JSONResponse($this->library->people($this->userId));

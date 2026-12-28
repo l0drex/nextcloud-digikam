@@ -88,6 +88,36 @@ class LibraryService {
 		return $this->visibleTags($userId)->files($path);
 	}
 
+	/**
+	 * All synced images, also those without tags, labels and faces.
+	 *
+	 * @return list<array{path: string, photos: list<int>}> the folders that directly contain
+	 *     images, with file ids. Both are sorted by name.
+	 */
+	public function images(string $userId): array {
+		$synced = $this->store->etags();
+		if ($synced === []) {
+			return [];
+		}
+		$home = $this->root->getUserFolder($userId);
+		$folders = [];
+		foreach ($home->searchByMime('image') as $node) {
+			$id = $node->getId();
+			if (isset($synced[$id])) {
+				// A file can be in several folders, for example if it is shared
+				unset($synced[$id]);
+				$folders[trim(dirname((string)$home->getRelativePath($node->getPath())), '/')][$id] = $node->getName();
+			}
+		}
+		uksort($folders, static fn ($a, $b): int => strnatcasecmp((string)$a, (string)$b));
+		$result = [];
+		foreach ($folders as $path => $names) {
+			natcasesort($names);
+			$result[] = ['path' => (string)$path, 'photos' => array_keys($names)];
+		}
+		return $result;
+	}
+
 	/** @return array{fileId: int, name: string, tags: list<string>, labels: object, faces: list<array>}|null */
 	public function photo(string $userId, int $fileId): ?array {
 		$file = $this->file($userId, $fileId);
