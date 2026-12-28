@@ -2,7 +2,7 @@
 	<NcContent app-name="digikamsync">
 		<NcAppNavigation aria-label="digiKam">
 			<template #list>
-				<NcAppNavigationItem name="People" href="#" :active="view.type !== 'label'">
+				<NcAppNavigationItem name="People" href="#" :active="view.type === 'people' || view.type === 'person'">
 					<template #icon>
 						<NcIconSvgWrapper :path="mdiAccountMultipleOutline" />
 					</template>
@@ -10,6 +10,10 @@
 						<NcCounterBubble v-if="people.length" :count="people.length" />
 					</template>
 				</NcAppNavigationItem>
+				<template v-if="tags.length">
+					<NcAppNavigationCaption name="Tags" />
+					<TagItem v-for="tag in tags" :key="tag.path" :tag="tag" :current="view.type === 'tag' ? view.path : ''" />
+				</template>
 				<template v-for="section in labelSections" :key="section.kind">
 					<NcAppNavigationCaption :name="section.title" />
 					<NcAppNavigationItem
@@ -92,12 +96,14 @@ import PeopleGrid from './PeopleGrid.vue'
 import PhotoGrid from './PhotoGrid.vue'
 import PhotoViewer from './PhotoViewer.vue'
 import SettingsDialog from './SettingsDialog.vue'
-import { getLabels, getPeople, getPhotosOfPerson, getPhotosWithLabel } from './api.js'
-import { COLORS, displayName, LABELS } from './labels.js'
+import TagItem from './TagItem.vue'
+import { getLabels, getPeople, getPhotosOfPerson, getPhotosWithLabel, getPhotosWithTag, getTags } from './api.js'
+import { COLORS, displayName, LABELS, tagTitle, tagTree } from './labels.js'
 
 // Shallow, so that load() can compare the objects themselves
 const view = shallowRef(parseHash())
 const people = ref([])
+const tags = ref([])
 const labels = ref({})
 const photos = ref([])
 const loading = ref(true)
@@ -108,6 +114,7 @@ const settingsOpen = ref(false)
 const title = computed(() => ({
 	people: () => 'People',
 	person: () => displayName(view.value.name),
+	tag: () => tagTitle(view.value.path),
 	label: () => `${LABELS[view.value.kind].title}: ${LABELS[view.value.kind].values[view.value.value]}`,
 })[view.value.type]())
 
@@ -124,9 +131,9 @@ const labelSections = computed(() => Object.entries(LABELS).map(([kind, { title,
 /** The address decides what is shown, so that links and the back button work */
 function parseHash() {
 	const [type, ...rest] = location.hash.slice(1).split('/')
-	if (type === 'person') {
+	if ((type === 'person' || type === 'tag') && rest.length) {
 		try {
-			return { type, name: decodeURIComponent(rest.join('/')) }
+			return { type, [type === 'tag' ? 'path' : 'name']: decodeURIComponent(rest.join('/')) }
 		} catch {
 			return { type: 'people' }
 		}
@@ -138,7 +145,16 @@ function parseHash() {
 }
 
 async function loadOverview() {
-	[people.value, labels.value] = await Promise.all([getPeople(), getLabels()])
+	const [newPeople, newTags, newLabels] = await Promise.all([getPeople(), getTags(), getLabels()])
+	people.value = newPeople
+	tags.value = tagTree(newTags)
+	labels.value = newLabels
+}
+
+const loadPhotos = {
+	person: ({ name }) => getPhotosOfPerson(name),
+	tag: ({ path }) => getPhotosWithTag(path),
+	label: ({ kind, value }) => getPhotosWithLabel(kind, value),
 }
 
 async function load() {
@@ -151,7 +167,7 @@ async function load() {
 		if (current.type === 'people') {
 			await loadOverview()
 		} else {
-			ids = await (current.type === 'person' ? getPhotosOfPerson(current.name) : getPhotosWithLabel(current.kind, current.value))
+			ids = await loadPhotos[current.type](current)
 		}
 		// Something else may have been opened in the meantime
 		if (view.value === current) {

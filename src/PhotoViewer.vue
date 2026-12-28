@@ -23,6 +23,14 @@
 						{{ displayName(face.name) }}
 					</NcButton>
 				</div>
+				<div v-if="photo.tags.length" class="row">
+					<NcButton v-for="path in photo.tags" :key="path" :href="tagHash(path)" @click="$emit('close')">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiTagOutline" />
+						</template>
+						{{ tagTitle(path) }}
+					</NcButton>
+				</div>
 				<div class="row">
 					<span v-for="label in labels" :key="label">{{ label }}</span>
 					<NcButton :href="fileUrl(fileId)" variant="tertiary">
@@ -35,13 +43,15 @@
 </template>
 
 <script setup>
+import { mdiTagOutline } from '@mdi/js'
 import { computed, onMounted, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcModal from '@nextcloud/vue/components/NcModal'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { fileUrl, getPhoto, previewUrl } from './api.js'
-import { displayName, LABELS, personHash } from './labels.js'
+import { displayName, LABELS, personHash, tagHash, tagTitle } from './labels.js'
 
 const props = defineProps({ fileId: { type: Number, required: true } })
 defineEmits(['close'])
