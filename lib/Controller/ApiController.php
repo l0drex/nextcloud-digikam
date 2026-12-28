@@ -11,7 +11,6 @@ use OCA\FileMetadata\Service\Favorites;
 use OCA\FileMetadata\Service\PhotosBridge;
 use OCA\FileMetadata\Service\Settings;
 use OCA\FileMetadata\Service\Store;
-use OCA\FileMetadata\Service\SyncService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
@@ -29,7 +28,6 @@ class ApiController extends Controller {
 		private string $userId,
 		private Settings $settings,
 		private Store $store,
-		private SyncService $sync,
 		private LibraryService $library,
 		private PhotosBridge $photos,
 		private Favorites $favorites,
@@ -70,7 +68,7 @@ class ApiController extends Controller {
 		$this->photos->markOutdated();
 		$this->favorites->markOutdated();
 		if ($folder === '') {
-			$this->sync->forgetUser($this->userId);
+			$this->store->forgetUser($this->userId);
 		} else {
 			$this->jobs->add(CrawlUserJob::class, ['user' => $this->userId]);
 		}
@@ -91,9 +89,9 @@ class ApiController extends Controller {
 	}
 
 	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'GET', url: '/api/people/files')]
-	public function filesOfPerson(string $name): JSONResponse {
-		return $this->files($this->library->filesOfPerson($this->userId, $name));
+	#[FrontpageRoute(verb: 'GET', url: '/api/people/photos')]
+	public function photosOfPerson(string $name): JSONResponse {
+		return new JSONResponse($this->library->photosOfPerson($this->userId, $name));
 	}
 
 	#[NoAdminRequired]
@@ -104,8 +102,8 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/labels/{kind}/{value}', requirements: ['value' => '\d+'])]
-	public function filesWithLabel(string $kind, int $value): JSONResponse {
-		return $this->files($this->library->filesWithLabel($this->userId, $kind, $value));
+	public function photosWithLabel(string $kind, int $value): JSONResponse {
+		return new JSONResponse($this->library->photosWithLabel($this->userId, $kind, $value));
 	}
 
 	#[NoAdminRequired]
@@ -115,27 +113,16 @@ class ApiController extends Controller {
 	}
 
 	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'GET', url: '/api/tags/files')]
-	public function filesWithTag(string $path): JSONResponse {
-		return $this->files($this->library->filesWithTag($this->userId, $path));
+	#[FrontpageRoute(verb: 'GET', url: '/api/tags/photos')]
+	public function photosWithTag(string $path): JSONResponse {
+		return new JSONResponse($this->library->photosWithTag($this->userId, $path));
 	}
 
 	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'GET', url: '/api/files')]
-	public function allFiles(): JSONResponse {
-		return $this->files($this->library->files($this->userId));
-	}
-
-	#[NoAdminRequired]
-	#[FrontpageRoute(verb: 'GET', url: '/api/files/{fileId}', requirements: ['fileId' => '\d+'])]
-	public function file(int $fileId): JSONResponse {
-		$file = $this->library->details($this->userId, $fileId);
-		return $file === null ? new JSONResponse([], Http::STATUS_NOT_FOUND) : new JSONResponse($file);
-	}
-
-	/** @param list<int> $fileIds */
-	private function files(array $fileIds): JSONResponse {
-		return new JSONResponse($this->library->describe($this->userId, $fileIds));
+	#[FrontpageRoute(verb: 'GET', url: '/api/photos/{fileId}', requirements: ['fileId' => '\d+'])]
+	public function photo(int $fileId): JSONResponse {
+		$photo = $this->library->photo($this->userId, $fileId);
+		return $photo === null ? new JSONResponse([], Http::STATUS_NOT_FOUND) : new JSONResponse($photo);
 	}
 
 	private function error(string $message, int $status = Http::STATUS_BAD_REQUEST): JSONResponse {
