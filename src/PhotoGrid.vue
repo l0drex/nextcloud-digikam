@@ -30,7 +30,8 @@ defineEmits(['open'])
 	display: grid;
 }
 
-button {
+/* More specific than Nextcloud's styles for all buttons, the timeline relies on the height */
+.grid button {
 	position: relative;
 	display: block;
 	width: 100%;
