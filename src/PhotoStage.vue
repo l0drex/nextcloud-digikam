@@ -151,6 +151,12 @@ img {
 	border: 2px solid #fff;
 	border-radius: 4px;
 	box-shadow: 0 0 0 1px #000;
+	opacity: 0;
+	transition: opacity 100ms;
+}
+
+.box:hover {
+	opacity: 1;
 }
 
 .box > span {
@@ -161,10 +167,7 @@ img {
 	background: rgb(0 0 0 / 70%);
 	color: #fff;
 	white-space: nowrap;
-	opacity: 0;
-}
-
-.box:hover > span {
-	opacity: 1;
+	/* Only the face itself shows the frame */
+	pointer-events: none;
 }
 </style>
