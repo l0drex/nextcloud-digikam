@@ -74,7 +74,9 @@ final class XmpDocument {
 			$orientation,
 			$exif?->taken() ?? $this->taken(),
 			$exif?->camera() ?? Exif::cameraName($this->text(self::TIFF, 'Make'), $this->text(self::TIFF, 'Model')),
-			$exif?->lens() ?? $this->text(self::EXIF_EX, 'LensModel') ?? $this->text(self::AUX, 'Lens'),
+			$exif?->lens()
+				?? Exif::lensName($this->text(self::EXIF_EX, 'LensMake'), $this->text(self::EXIF_EX, 'LensModel'))
+				?? Exif::lensName(null, $this->text(self::AUX, 'Lens')),
 		);
 	}
 

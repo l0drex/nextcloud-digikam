@@ -35,6 +35,23 @@ final class ExifTest extends TestCase {
 		self::assertNull((new Exif('RIFF of another file'))->taken());
 	}
 
+	public function testLensName(): void {
+		foreach ([
+			[null, '10-18mm F2.8 DC DN | Contemporary 023', 'Sigma 10-18mm F2.8 DC DN | Contemporary 023'],
+			[null, 'E 55-210mm F4.5-6.3 OSS', 'Sony E 55-210mm F4.5-6.3 OSS'],
+			[null, 'E 17-70mm F2.8 B070', 'Tamron E 17-70mm F2.8 B070'],
+			[null, 'OLYMPUS M.14-42mm F3.5-5.6 II R', 'OLYMPUS M.14-42mm F3.5-5.6 II R'],
+			[null, 'SIGMA 30mm F1.4 DC DN', 'SIGMA 30mm F1.4 DC DN'],
+			// Several makers have such names
+			[null, 'E 28-75mm F2.8', 'E 28-75mm F2.8'],
+			['Apple', 'iPhone back camera', 'Apple iPhone back camera'],
+			['Canon', 'Canon EF50mm', 'Canon EF50mm'],
+			['Apple', null, null],
+		] as [$make, $model, $expected]) {
+			self::assertSame($expected, Exif::lensName($make, $model));
+		}
+	}
+
 	public function testCameraAndLens(): void {
 		$ifd = static fn (array $entries): string => pack('v', count($entries) / 4) . pack(str_repeat('vvVV', count($entries) / 4), ...$entries) . pack('V', 0);
 		$tiff = 'II' . pack('vV', 42, 8)
