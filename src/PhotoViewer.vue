@@ -21,13 +21,13 @@
 			</div>
 			<NcButton
 				class="toggle"
-				:aria-label="collapsed ? 'Show details' : 'Hide details'"
-				:title="collapsed ? 'Show details' : 'Hide details'"
+				:aria-label="collapsed ? 'Open sidebar' : 'Close sidebar'"
+				:title="collapsed ? 'Open sidebar' : 'Close sidebar'"
 				:aria-expanded="collapsed ? 'false' : 'true'"
 				aria-controls="pph-photo-details"
 				@click="toggle">
 				<template #icon>
-					<NcIconSvgWrapper :path="collapsed ? mdiInformationOutline : mdiChevronDoubleRight" />
+					<NcIconSvgWrapper :path="mdiDockRight" directional />
 				</template>
 			</NcButton>
 			<aside v-show="!collapsed" id="pph-photo-details" aria-label="Details">
@@ -91,7 +91,7 @@
 </template>
 
 <script setup>
-import { mdiChevronDoubleRight, mdiChevronLeft, mdiChevronRight, mdiInformationOutline, mdiTagOutline } from '@mdi/js'
+import { mdiChevronLeft, mdiChevronRight, mdiDockRight, mdiTagOutline } from '@mdi/js'
 import { getCanonicalLocale } from '@nextcloud/l10n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
