@@ -9,7 +9,7 @@
 		aria-valuemin="0"
 		aria-valuemax="100"
 		:aria-valuenow="Math.round(position * 100)"
-		:aria-valuetext="dateAt(position)"
+		:aria-valuetext="Object.values(labelAt(position)).filter(Boolean).join(', ')"
 		@pointerdown.prevent="onDown"
 		@pointermove="onMove"
 		@pointerup="onUp"
@@ -21,7 +21,10 @@
 		</svg>
 		<span v-for="{ year, y } in shownMarks" :key="y" class="year" :style="{ top: `${y}px` }" aria-hidden="true">{{ year }}</span>
 		<span class="thumb" :style="{ top: `${toPixels(position)}px` }" />
-		<span v-if="active" class="date" :style="{ top: `${toPixels(pointed)}px` }" aria-hidden="true">{{ dateAt(pointed) }}</span>
+		<span v-if="active" class="label" :style="{ top: `${toPixels(pointed)}px` }" aria-hidden="true">
+			<span v-if="label.folder" class="folder">{{ label.folder }}</span>
+			<span>{{ label.date }}</span>
+		</span>
 	</div>
 </template>
 
@@ -39,8 +42,8 @@ const LINGER = 1000
 const props = defineProps({
 	/** From 0 at the start to 1 at the end */
 	position: { type: Number, required: true },
-	/** Returns the date at such a position as a text */
-	dateAt: { type: Function, required: true },
+	/** Returns { folder, date } at such a position as texts, the folder can be empty */
+	labelAt: { type: Function, required: true },
 	/** Array of { year, position } */
 	marks: { type: Array, required: true },
 	/** How many photos there are around even steps from the start to the end, from 0 to 1 */
@@ -59,6 +62,8 @@ let grabbed = 0
 
 const active = computed(() => dragging.value || scrolling.value || hovered.value !== null)
 const pointed = computed(() => dragging.value ? props.position : hovered.value ?? props.position)
+
+const label = computed(() => props.labelAt(pointed.value))
 
 const toPixels = (position) => MARGIN + position * Math.max(0, height.value - 2 * MARGIN)
 const toPosition = (y) => Math.min(1, Math.max(0, (y - MARGIN) / Math.max(1, height.value - 2 * MARGIN)))
@@ -156,7 +161,7 @@ onBeforeUnmount(() => {
 
 .thumb,
 .year,
-.date {
+.label {
 	position: absolute;
 	transform: translateY(-50%);
 	pointer-events: none;
@@ -181,14 +186,22 @@ onBeforeUnmount(() => {
 	line-height: 20px;
 }
 
-.date {
+.label {
+	display: grid;
 	inset-inline-end: 16px;
+	max-width: min(320px, 70vw);
 	padding: 4px 12px;
 	border-radius: var(--border-radius-large);
 	background: var(--color-primary-element);
 	color: var(--color-primary-element-text);
 	box-shadow: 0 1px 4px var(--color-box-shadow);
 	white-space: nowrap;
+}
+
+.folder {
+	overflow: hidden;
+	font-weight: bold;
+	text-overflow: ellipsis;
 }
 
 /* The photos need the space */

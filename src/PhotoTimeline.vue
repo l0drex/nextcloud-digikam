@@ -17,7 +17,7 @@
 		<Teleport v-if="frame && range > 0" :to="frame">
 			<DateScrollbar
 				:position="Math.min(1, scrollTop / range)"
-				:date-at="dateAt"
+				:label-at="labelAt"
 				:marks="marks"
 				:activity="activity"
 				@scroll="scroller.scrollTop = $event * range"
@@ -78,12 +78,13 @@ const activity = computed(() => activityAt(
 const format = new Intl.DateTimeFormat(getCanonicalLocale(), { dateStyle: 'medium', timeZone: 'UTC' })
 
 /** Goes from the top of the view at the start to its bottom at the end, so that the last photo can be reached */
-function dateAt(position) {
+function labelAt(position) {
 	if (!layout.value.sections.length) {
-		return ''
+		return { folder: '', date: '' }
 	}
 	const { section, index } = photoAt(layout.value, position * scrollHeight.value - above.value)
-	return format.format(layout.value.sections[section].photos[index].date * 1000)
+	const { name, photos } = layout.value.sections[section]
+	return { folder: name, date: format.format(photos[index].date * 1000) }
 }
 
 function onWheel({ deltaY, deltaMode }) {
