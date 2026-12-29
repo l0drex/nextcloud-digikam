@@ -2,7 +2,7 @@
 	<div
 		ref="track"
 		class="track"
-		:class="{ 'track--active': active }"
+		:class="{ 'track--active': active, 'track--scrolling': dragging || scrolling }"
 		role="scrollbar"
 		aria-label="Date"
 		aria-orientation="vertical"
@@ -17,8 +17,7 @@
 		@pointerleave="hovered = null"
 		@wheel.prevent="$emit('wheel', $event)">
 		<svg v-if="curve" class="activity" :width="CURVE_WIDTH" :height="height" :viewBox="`0 0 ${CURVE_WIDTH} ${height}`" preserveAspectRatio="none" aria-hidden="true">
-			<path class="activity__area" :d="`${curve}H${CURVE_WIDTH}V${MARGIN}Z`" />
-			<path class="activity__line" :d="curve" />
+			<path :d="`${curve}H${CURVE_WIDTH}V${MARGIN}Z`" />
 		</svg>
 		<span v-for="{ year, y } in shownMarks" :key="y" class="year" :style="{ top: `${y}px` }" aria-hidden="true">{{ year }}</span>
 		<span class="thumb" :style="{ top: `${toPixels(position)}px` }" />
@@ -141,24 +140,18 @@ onBeforeUnmount(() => {
 	position: absolute;
 	inset-block-start: 0;
 	inset-inline-end: 0;
+	fill: var(--color-primary-element);
+	opacity: 0;
+	transition: opacity 200ms;
 	pointer-events: none;
+}
+
+.track--scrolling .activity {
+	opacity: 0.25;
 }
 
 .activity:dir(rtl) {
 	transform: scaleX(-1);
-}
-
-.activity__area {
-	fill: var(--color-primary-element);
-	opacity: 0.12;
-}
-
-.activity__line {
-	fill: none;
-	stroke: var(--color-primary-element);
-	stroke-width: 1.5;
-	vector-effect: non-scaling-stroke;
-	opacity: 0.6;
 }
 
 .thumb,

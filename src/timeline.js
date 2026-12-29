@@ -61,6 +61,9 @@ export function yearMarks({ columns, rowHeight, sections }) {
 	return entries.filter(({ year }, index) => year !== entries[index - 1]?.year)
 }
 
+/** Positions to each side that a value is spread over, as the standard deviation */
+const SMOOTHING = 3
+
 const monthOf = (date) => new Date(date * 1000).toISOString().slice(0, 7)
 
 /**
@@ -86,16 +89,13 @@ export function activityAt(layout, positions) {
 		// The root keeps quiet months visible next to very busy ones
 		return Math.sqrt(months.get(monthOf(layout.sections[section].photos[index].date)) / most)
 	})
-	const weights = [1, 2, 3, 2, 1]
 	return values.map((_, i) => {
 		let sum = 0
 		let total = 0
-		weights.forEach((weight, j) => {
-			const value = values[i + j - 2]
-			if (value !== undefined) {
-				sum += weight * value
-				total += weight
-			}
+		values.forEach((value, j) => {
+			const weight = Math.exp(-(((i - j) / SMOOTHING) ** 2) / 2)
+			sum += weight * value
+			total += weight
 		})
 		return sum / total
 	})
@@ -114,9 +114,9 @@ export function curveOf(values, width, top, bottom) {
 	const x = (i) => round(width * (1 - values[i]))
 	const y = (i) => round(top + (bottom - top) * i / (values.length - 1))
 	let path = `M${x(0)} ${y(0)}`
-	for (let i = 1; i < values.length; i++) {
-		const middle = round((y(i - 1) + y(i)) / 2)
-		path += `C${x(i - 1)} ${middle} ${x(i)} ${middle} ${x(i)} ${y(i)}`
+	// Bends at each point and passes through the middle between two, so there are no corners
+	for (let i = 1; i < values.length - 1; i++) {
+		path += `Q${x(i)} ${y(i)} ${round((x(i) + x(i + 1)) / 2)} ${round((y(i) + y(i + 1)) / 2)}`
 	}
-	return path
+	return path + `L${x(values.length - 1)} ${y(values.length - 1)}`
 }
