@@ -1,8 +1,8 @@
 <template>
 	<li class="section">
-		<button type="button" :aria-expanded="open ? 'true' : 'false'" @click="toggle">
+		<button class="heading" type="button" :aria-expanded="open ? 'true' : 'false'" @click="toggle">
 			<span>{{ name }}</span>
-			<NcIconSvgWrapper :path="open ? mdiChevronUp : mdiChevronDown" />
+			<NcIconSvgWrapper :path="open ? mdiChevronUp : mdiChevronDown" inline />
 		</button>
 		<ul v-if="open">
 			<slot />
@@ -31,36 +31,34 @@ function toggle() {
 </script>
 
 <style scoped>
-.section {
-	margin-block-start: 12px;
-}
-
-button {
+/* More specific than Nextcloud's styles for all buttons */
+.section > button.heading {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	width: 100%;
-	min-height: var(--default-clickable-area);
+	min-height: 28px;
 	margin: 0;
-	padding: 0;
-	padding-inline-start: 8px;
+	padding: 0 8px;
 	border: 0;
 	border-radius: var(--border-radius-element);
 	background: none;
+	color: var(--color-main-text);
 	font-weight: bold;
+	line-height: 28px;
 	text-align: start;
 }
 
-button:hover {
+.section > button.heading:hover {
 	background: var(--color-background-hover);
 }
 
-button:focus-visible {
+.section > button.heading:focus-visible {
 	outline: 2px solid var(--color-main-text);
 	outline-offset: -2px;
 }
 
-button > * {
+.heading > * {
 	cursor: pointer;
 }
 </style>
