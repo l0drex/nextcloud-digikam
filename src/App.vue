@@ -49,55 +49,42 @@
 		</NcAppNavigation>
 
 		<NcAppContent :page-heading="title">
-			<div class="columns">
-				<FolderSidebar
-					v-if="view.type === 'images' && foldersOpen"
-					class="folders"
-					:folders="loading ? [] : photos"
-					:current="view.folder"
-					@close="toggleFolders(false)" />
-				<div class="content">
-					<div ref="page" class="page" :class="{ 'page--timeline': showsTimeline }">
-						<div>
-							<div class="page__header" :class="{ 'page__header--start': view.type !== 'images' || !foldersOpen || isMobile }">
-								<NcButton v-if="view.type === 'images' && !foldersOpen" variant="tertiary" aria-label="Show folders" title="Show folders" @click="toggleFolders(true)">
-									<template #icon>
-										<NcIconSvgWrapper :path="mdiFolderMultipleOutline" />
-									</template>
-								</NcButton>
-								<NcButton v-if="view.type === 'person'" href="#people" variant="tertiary" aria-label="Back to all people">
-									<template #icon>
-										<NcIconSvgWrapper :path="mdiArrowLeft" directional />
-									</template>
-								</NcButton>
-								<h2>{{ title }}</h2>
-							</div>
-							<NcNoteCard v-if="error" type="error" :text="error" />
-							<NcLoadingIcon v-else-if="loading" :size="48" />
-							<PeopleGrid v-else-if="view.type === 'people' && people.length" :people="people" />
-							<template v-else-if="view.type !== 'people' && (photos.length || view.type !== 'images')">
-								<PersonContact v-if="view.type === 'person' && view.name" :key="view.name" :name="view.name" />
-								<PhotoTimeline v-if="sections.length" :key="view.folder" :sections="sections" @open="openPhoto = $event" />
-								<NcEmptyContent v-else name="No photos">
-									<template #icon>
-										<NcIconSvgWrapper :path="mdiImageOutline" />
-									</template>
-								</NcEmptyContent>
-							</template>
-							<NcEmptyContent
-								v-else
-								:name="view.type === 'people' ? 'No people yet' : 'No photos yet'"
-								description="Choose your photo folder, or ask the person who manages the shared folder to do so. New photos appear after the next background job.">
+			<div class="content">
+				<div ref="page" class="page" :class="{ 'page--timeline': showsTimeline }">
+					<div>
+						<div class="page__header">
+							<NcButton v-if="view.type === 'person'" href="#people" variant="tertiary" aria-label="Back to all people">
 								<template #icon>
-									<NcIconSvgWrapper :path="view.type === 'people' ? mdiAccountMultipleOutline : mdiImageOutline" />
+									<NcIconSvgWrapper :path="mdiArrowLeft" directional />
 								</template>
-								<template #action>
-									<NcButton variant="primary" @click="settingsOpen = true">
-										Open settings
-									</NcButton>
+							</NcButton>
+							<h2>{{ title }}</h2>
+						</div>
+						<NcNoteCard v-if="error" type="error" :text="error" />
+						<NcLoadingIcon v-else-if="loading" :size="48" />
+						<PeopleGrid v-else-if="view.type === 'people' && people.length" :people="people" />
+						<template v-else-if="view.type !== 'people' && (photos.length || view.type !== 'images')">
+							<PersonContact v-if="view.type === 'person' && view.name" :key="view.name" :name="view.name" />
+							<PhotoTimeline v-if="sections.length" :sections="sections" @open="openPhoto = $event" />
+							<NcEmptyContent v-else name="No photos">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiImageOutline" />
 								</template>
 							</NcEmptyContent>
-						</div>
+						</template>
+						<NcEmptyContent
+							v-else
+							:name="view.type === 'people' ? 'No people yet' : 'No photos yet'"
+							description="Choose your photo folder, or ask the person who manages the shared folder to do so. New photos appear after the next background job.">
+							<template #icon>
+								<NcIconSvgWrapper :path="view.type === 'people' ? mdiAccountMultipleOutline : mdiImageOutline" />
+							</template>
+							<template #action>
+								<NcButton variant="primary" @click="settingsOpen = true">
+									Open settings
+								</NcButton>
+							</template>
+						</NcEmptyContent>
 					</div>
 				</div>
 			</div>
@@ -109,8 +96,8 @@
 </template>
 
 <script setup>
-import { mdiAccountMultipleOutline, mdiArrowLeft, mdiCogOutline, mdiFolderMultipleOutline, mdiImageMultipleOutline, mdiImageOutline } from '@mdi/js'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { mdiAccountMultipleOutline, mdiArrowLeft, mdiCogOutline, mdiImageMultipleOutline, mdiImageOutline } from '@mdi/js'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
@@ -122,8 +109,6 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import FolderSidebar from './FolderSidebar.vue'
 import PeopleGrid from './PeopleGrid.vue'
 import PersonContact from './PersonContact.vue'
 import PhotoTimeline from './PhotoTimeline.vue'
@@ -131,10 +116,7 @@ import PhotoViewer from './PhotoViewer.vue'
 import SettingsDialog from './SettingsDialog.vue'
 import TagItem from './TagItem.vue'
 import { getImages, getLabels, getPeople, getPhotosOfPerson, getPhotosWithLabel, getPhotosWithTag, getTags } from './api.js'
-import { foldersIn } from './folders.js'
 import { COLORS, displayName, LABELS, tagTitle, tagTree } from './labels.js'
-
-const FOLDERS_OPEN = 'prophoto-folders-open'
 
 // Shallow, so that load() can compare the objects themselves
 const view = shallowRef(parseHash())
@@ -149,30 +131,14 @@ const openPhoto = ref(null)
 const settingsOpen = ref(false)
 const page = useTemplateRef('page')
 
-const isMobile = useIsMobile()
-/** On small screens the folders cover the photos, so they start closed there */
-const initiallyOpen = () => !isMobile.value && localStorage.getItem(FOLDERS_OPEN) !== 'false'
-const foldersOpen = ref(initiallyOpen())
-watch(isMobile, () => { foldersOpen.value = initiallyOpen() })
-
-function toggleFolders(open) {
-	foldersOpen.value = open
-	if (!isMobile.value) {
-		localStorage.setItem(FOLDERS_OPEN, open)
-	}
-}
-
 /** As in PhotoTimeline */
 const sections = computed(() => {
 	if (view.value.type !== 'images') {
 		return photos.value.length ? [{ key: '', name: '', parent: '', photos: photos.value }] : []
 	}
-	const { folder } = view.value
-	return foldersIn(photos.value, folder).map(({ path, photos }) => {
+	return photos.value.map(({ path, photos }) => {
 		const parts = path.split('/')
-		const name = parts.pop() || 'All files'
-		// The title already names the folder that was selected
-		return { key: path, name: folder && path === folder ? '' : name, parent: parts.join(' / '), photos }
+		return { key: path, name: parts.pop() || 'All files', parent: parts.join(' / '), photos }
 	})
 })
 const showsTimeline = computed(() => !loading.value && !error.value && view.value.type !== 'people' && sections.value.length > 0)
@@ -181,7 +147,7 @@ const showsTimeline = computed(() => !loading.value && !error.value && view.valu
 const fileIds = computed(() => sections.value.flatMap(({ photos }) => photos).map(({ id }) => id))
 
 const title = computed(() => ({
-	images: () => view.value.folder.split('/').pop() || 'All images',
+	images: () => 'All images',
 	people: () => 'People',
 	person: () => displayName(view.value.name),
 	tag: () => tagTitle(view.value.path),
@@ -201,17 +167,17 @@ const labelSections = computed(() => Object.entries(LABELS).map(([kind, { title,
 /** The address decides what is shown, so that links and the back button work */
 function parseHash() {
 	const [type, ...rest] = location.hash.slice(1).split('/')
-	if ((type === 'person' || type === 'tag' || type === 'images') && rest.length) {
+	if ((type === 'person' || type === 'tag') && rest.length) {
 		try {
-			return { type, [{ person: 'name', tag: 'path', images: 'folder' }[type]]: decodeURIComponent(rest.join('/')) }
+			return { type, [type === 'tag' ? 'path' : 'name']: decodeURIComponent(rest.join('/')) }
 		} catch {
-			return { type: 'images', folder: '' }
+			return { type: 'images' }
 		}
 	}
 	if (type === 'label' && LABELS[rest[0]]?.values[rest[1]]) {
 		return { type, kind: rest[0], value: Number(rest[1]) }
 	}
-	return type === 'people' ? { type } : { type: 'images', folder: '' }
+	return { type: type === 'people' ? type : 'images' }
 }
 
 async function loadOverview() {
@@ -229,18 +195,10 @@ const loadPhotos = {
 }
 
 async function load() {
-	const before = view.value
 	const current = view.value = parseHash()
 	openPhoto.value = null
-	if (isMobile.value) {
-		foldersOpen.value = false
-	}
 	if (page.value) {
 		page.value.scrollTop = 0
-	}
-	// Another folder of the images that are there already
-	if (before !== current && before.type === 'images' && current.type === 'images' && !loading.value && !error.value) {
-		return
 	}
 	loading.value = true
 	error.value = ''
@@ -279,20 +237,9 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', load))
 </script>
 
 <style scoped>
-.columns {
-	position: relative;
-	display: flex;
-	height: 100%;
-}
-
-.folders {
-	flex: 0 0 280px;
-}
-
 .content {
 	position: relative;
-	flex: 1;
-	min-width: 0;
+	height: 100%;
 }
 
 .page {
@@ -312,18 +259,6 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', load))
 	display: none;
 }
 
-/* The width at which useIsMobile() changes */
-@media (max-width: 1023px) {
-	.folders {
-		position: absolute;
-		z-index: 3;
-		inset-block: 0;
-		inset-inline-start: 0;
-		width: min(320px, 90%);
-		box-shadow: 0 0 8px var(--color-box-shadow);
-	}
-}
-
 @media (max-width: 700px) {
 	.page {
 		padding-inline: 12px;
@@ -340,10 +275,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', load))
 	gap: 8px;
 	min-height: var(--default-clickable-area);
 	margin-block-end: 16px;
-}
-
-/* Next to the button that toggles the navigation */
-.page__header--start {
+	/* Next to the button that toggles the navigation */
 	padding-inline-start: 28px;
 }
 

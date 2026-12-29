@@ -14,8 +14,8 @@ recognition. Other apps are optional: with Recognize, people also appear in the 
 
 The app opens with **All images**. It shows every image in the photo folder, grouped by the folder it is in, also without anything from digiKam.
 Folders with the latest photos come first, and the photos in each folder start with the earliest one. This uses the date a photo was taken, or the date of the file if it has none.
-Select a folder in the list next to the images to only see that one and those below it. The scrollbar shows the date of the
-photos; click or drag it to get to another year. While scrolling or pointing at it, a curve is wider where more photos were taken in the same month.
+The scrollbar shows the folder and the date of the photos; click or drag it to get to another year. While scrolling or pointing
+at it, a curve is wider where more photos were taken in the same month.
 
 Files with the same name in the same folder, such as `DSC1.jpg` and `DSC1.arw`, are shown as one photo with the number of
 files. The JPEG is preferred, and RAW is only shown if there is no other image. Open the photo to see all its files in the
