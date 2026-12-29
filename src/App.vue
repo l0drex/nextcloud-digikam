@@ -7,7 +7,7 @@
 						<NcIconSvgWrapper :path="mdiImageMultipleOutline" />
 					</template>
 				</NcAppNavigationItem>
-				<NcAppNavigationItem name="People" href="#" :active="view.type === 'people' || view.type === 'person'">
+				<NcAppNavigationItem name="People" href="#people" :active="view.type === 'people' || view.type === 'person'">
 					<template #icon>
 						<NcIconSvgWrapper :path="mdiAccountMultipleOutline" />
 					</template>
@@ -51,7 +51,7 @@
 		<NcAppContent :page-heading="title">
 			<div class="page">
 				<div class="page__header">
-					<NcButton v-if="view.type === 'person'" href="#" variant="tertiary" aria-label="Back to all people">
+					<NcButton v-if="view.type === 'person'" href="#people" variant="tertiary" aria-label="Back to all people">
 						<template #icon>
 							<NcIconSvgWrapper :path="mdiArrowLeft" directional />
 						</template>
@@ -151,13 +151,13 @@ function parseHash() {
 		try {
 			return { type, [type === 'tag' ? 'path' : 'name']: decodeURIComponent(rest.join('/')) }
 		} catch {
-			return { type: 'people' }
+			return { type: 'images' }
 		}
 	}
 	if (type === 'label' && LABELS[rest[0]]?.values[rest[1]]) {
 		return { type, kind: rest[0], value: Number(rest[1]) }
 	}
-	return { type: type === 'images' ? type : 'people' }
+	return { type: type === 'people' ? type : 'images' }
 }
 
 async function loadOverview() {
