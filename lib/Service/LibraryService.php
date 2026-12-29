@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\ProPhoto\Service;
 
 use OCA\ProPhoto\Metadata\Labels;
+use OCA\ProPhoto\Metadata\PhotoMetadata;
 use OCP\Files\Cache\IFileAccess;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
@@ -28,6 +29,7 @@ class LibraryService {
 	public function __construct(
 		private IRootFolder $root,
 		private Store $store,
+		private PhotoFile $photos,
 		private IFileAccess $files,
 		private IFilesMetadataManager $metadata,
 		ICacheFactory $cacheFactory,
@@ -73,33 +75,56 @@ class LibraryService {
 			$this->visibleFaces($userId),
 			static fn (array $face): bool => $face['name'] === $name && $face['w'] > 0 && $face['h'] > 0,
 		));
-		$dates = $this->dates(array_values(array_unique(array_column($faces, 'fileId'))));
-		usort($faces, static fn (array $a, array $b): int => [$dates[$b['fileId']] ?? 0, $b['fileId']] <=> [$dates[$a['fileId']] ?? 0, $a['fileId']]);
+		$details = $this->details(array_values(array_unique(array_column($faces, 'fileId'))));
+		usort($faces, static fn (array $a, array $b): int => [$details[$b['fileId']]['date'] ?? 0, $b['fileId']] <=> [$details[$a['fileId']]['date'] ?? 0, $a['fileId']]);
 		return $faces;
 	}
 
 	/**
+	 * For showing photos: those with the same name in the same folder are one entry.
+	 *
 	 * @param list<int> $fileIds
-	 * @return array<int, int> file id => when the photo was taken. If that is unknown, when the file was changed.
+	 * @return list<array{id: int, count: int}> latest first, see PhotoGroups
 	 */
-	private function dates(array $fileIds): array {
-		$dates = [];
+	public function grouped(array $fileIds): array {
+		return array_map(
+			static fn (array $group): array => ['id' => $group['id'], 'count' => $group['count']],
+			PhotoGroups::build($this->details($fileIds)),
+		);
+	}
+
+	/**
+	 * @param list<int> $fileIds
+	 * @return array<int, array{name: string, parent: int, mime: string, date: int}> by file id. The date
+	 *     is when the photo was taken. If that is unknown, it is when the file was changed.
+	 */
+	private function details(array $fileIds): array {
+		$details = [];
+		if ($fileIds === []) {
+			return $details;
+		}
+		$synced = $this->store->etags();
 		foreach (array_chunk($fileIds, 500) as $chunk) {
+			$metadata = $this->metadata->getMetadataForFiles($chunk);
 			foreach ($this->files->getByFileIds($chunk) as $entry) {
-				$dates[$entry->getId()] = $entry->getMTime();
-			}
-			foreach ($this->metadata->getMetadataForFiles($chunk) as $fileId => $metadata) {
-				try {
-					$dates[$fileId] = $metadata->getInt(self::DATE_TAKEN);
-				} catch (FilesMetadataException) {
-					// The Photos app does not know it
+				$id = $entry->getId();
+				$date = $synced[$id]['taken'] ?? null;
+				if ($date === null && isset($metadata[$id])) {
+					try {
+						$date = $metadata[$id]->getInt(self::DATE_TAKEN);
+					} catch (FilesMetadataException) {
+						// The Photos app does not know it
+					}
 				}
+				$details[$id] = [
+					'name' => $entry->getName(),
+					'parent' => (int)$entry['parent'],
+					'mime' => $entry->getMimeType(),
+					'date' => $date ?? $entry->getMTime(),
+				];
 			}
 		}
-		foreach (array_intersect_key($this->store->etags(), $dates) as $fileId => $state) {
-			$dates[$fileId] = $state['taken'] ?? $dates[$fileId];
-		}
-		return $dates;
+		return $details;
 	}
 
 	/** @return array<string, array<int, int>> label kind => value => number of photos */
@@ -133,8 +158,8 @@ class LibraryService {
 	/**
 	 * All synced images, also those without tags, labels and faces.
 	 *
-	 * @return list<array{path: string, photos: list<int>}> the folders that directly contain
-	 *     images, with file ids. Folders with the latest images come first, images are sorted by name.
+	 * @return list<array{path: string, photos: list<array{id: int, count: int}>}> the folders that
+	 *     directly contain images, see grouped(). Folders and images are sorted by date, latest first.
 	 */
 	public function images(string $userId): array {
 		$synced = $this->store->etags();
@@ -142,32 +167,37 @@ class LibraryService {
 			return [];
 		}
 		$home = $this->root->getUserFolder($userId);
-		$folders = $latest = [];
+		$paths = [];
 		foreach ($home->searchByMime('image') as $node) {
 			$id = $node->getId();
 			if (isset($synced[$id])) {
-				$date = $synced[$id]['taken'] ?? $node->getMetadata()[self::DATE_TAKEN] ?? $node->getMTime();
 				// A file can be in several folders, for example if it is shared
-				unset($synced[$id]);
-				$path = trim(dirname((string)$home->getRelativePath($node->getPath())), '/');
-				$folders[$path][$id] = $node->getName();
-				$latest[$path] = max($latest[$path] ?? PHP_INT_MIN, $date);
+				$paths[$id] ??= trim(dirname((string)$home->getRelativePath($node->getPath())), '/');
 			}
 		}
-		uksort($folders, static fn ($a, $b): int => $latest[$b] <=> $latest[$a] ?: strnatcasecmp((string)$a, (string)$b));
-		$result = [];
-		foreach ($folders as $path => $names) {
-			natcasesort($names);
-			$result[] = ['path' => (string)$path, 'photos' => array_keys($names)];
+		$folders = [];
+		// The latest image comes first, so the folders are in the right order already
+		foreach ($this->grouped(array_keys($paths)) as $photo) {
+			$folders[$paths[$photo['id']]][] = $photo;
 		}
-		return $result;
+		return array_map(
+			static fn (int|string $path, array $photos): array => ['path' => (string)$path, 'photos' => $photos],
+			array_keys($folders),
+			$folders,
+		);
 	}
 
-	/** @return array{fileId: int, name: string, tags: list<string>, labels: object, faces: list<array>}|null */
+	/** @return array{fileId: int, name: string, tags: list<string>, labels: object, faces: list<array>, taken: int|null, changed: int, camera: string|null, lens: string|null, group: list<array{id: int, name: string}>}|null */
 	public function photo(string $userId, int $fileId): ?array {
 		$file = $this->file($userId, $fileId);
 		if ($file === null) {
 			return null;
+		}
+		try {
+			$metadata = $this->photos->read($file);
+		} catch (\Exception) {
+			// The sync reports files that cannot be read
+			$metadata = new PhotoMetadata();
 		}
 		return [
 			'fileId' => $fileId,
@@ -175,7 +205,25 @@ class LibraryService {
 			'tags' => array_map('strval', array_keys($this->store->state($fileId)['base'] ?? [])),
 			'labels' => (object)($this->store->labels($fileId)[$fileId] ?? []),
 			'faces' => array_map($this->present(...), $this->store->faces($fileId)),
+			// Without a time zone, see Exif::timestamp()
+			'taken' => $metadata->taken,
+			'changed' => $file->getMTime(),
+			'camera' => $metadata->camera,
+			'lens' => $metadata->lens,
+			'group' => $this->group($file),
 		];
+	}
+
+	/** @return list<array{id: int, name: string}> the file and those that belong to it, the best first */
+	private function group(File $file): array {
+		$key = PhotoGroups::key($file->getName());
+		$files = [$file->getId() => ['name' => $file->getName(), 'mime' => $file->getMimeType()]];
+		foreach ($file->getParent()->getDirectoryListing() as $node) {
+			if ($node instanceof File && PhotoFile::isSupported($node->getMimeType()) && PhotoGroups::key($node->getName()) === $key) {
+				$files[$node->getId()] = ['name' => $node->getName(), 'mime' => $node->getMimeType()];
+			}
+		}
+		return array_map(static fn (int $id): array => ['id' => $id, 'name' => $files[$id]['name']], PhotoGroups::sort($files));
 	}
 
 	public function file(string $userId, int $fileId): ?File {

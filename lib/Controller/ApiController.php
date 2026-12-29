@@ -105,7 +105,7 @@ class ApiController extends Controller {
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/people/photos')]
 	public function photosOfPerson(string $name): JSONResponse {
-		return new JSONResponse($this->library->photosOfPerson($this->userId, $name));
+		return new JSONResponse($this->library->grouped($this->library->photosOfPerson($this->userId, $name)));
 	}
 
 	/** The faces to choose a contact photo from, the latest first */
@@ -166,7 +166,7 @@ class ApiController extends Controller {
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/labels/{kind}/{value}', requirements: ['value' => '\d+'])]
 	public function photosWithLabel(string $kind, int $value): JSONResponse {
-		return new JSONResponse($this->library->photosWithLabel($this->userId, $kind, $value));
+		return new JSONResponse($this->library->grouped($this->library->photosWithLabel($this->userId, $kind, $value)));
 	}
 
 	#[NoAdminRequired]
@@ -178,7 +178,7 @@ class ApiController extends Controller {
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/api/tags/photos')]
 	public function photosWithTag(string $path): JSONResponse {
-		return new JSONResponse($this->library->photosWithTag($this->userId, $path));
+		return new JSONResponse($this->library->grouped($this->library->photosWithTag($this->userId, $path)));
 	}
 
 	#[NoAdminRequired]

@@ -4,7 +4,7 @@
 			{{ name }}
 			<small v-if="parent">{{ parent }}</small>
 		</h3>
-		<PhotoGrid :file-ids="photos" @open="$emit('open', $event)" />
+		<PhotoGrid :photos="photos" @open="$emit('open', $event)" />
 	</section>
 	<div v-if="limit < total" ref="end" class="end">
 		<NcLoadingIcon :size="32" />
@@ -19,7 +19,7 @@ import PhotoGrid from './PhotoGrid.vue'
 const PAGE = 200
 
 const props = defineProps({
-	/** Array of { path, photos }, photos are file ids */
+	/** Array of { path, photos }, photos as in PhotoGrid */
 	folders: { type: Array, required: true },
 })
 defineEmits(['open'])

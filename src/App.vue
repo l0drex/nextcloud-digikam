@@ -63,7 +63,7 @@
 				<ImageFolders v-else-if="view.type === 'images' && photos.length" :folders="photos" @open="openPhoto = $event" />
 				<template v-else-if="view.type !== 'people'">
 					<PersonContact v-if="view.type === 'person' && view.name" :key="view.name" :name="view.name" />
-					<PhotoGrid :file-ids="photos" @open="openPhoto = $event" />
+					<PhotoGrid :photos="photos" @open="openPhoto = $event" />
 				</template>
 				<PeopleGrid v-else-if="people.length" :people="people" />
 				<NcEmptyContent
@@ -116,7 +116,7 @@ const view = shallowRef(parseHash())
 const people = ref([])
 const tags = ref([])
 const labels = ref({})
-/** File ids, or folders with file ids if all images are shown */
+/** As in PhotoGrid, or as in ImageFolders if all images are shown */
 const photos = shallowRef([])
 const loading = ref(true)
 const error = ref('')
@@ -177,15 +177,15 @@ async function load() {
 	loading.value = true
 	error.value = ''
 	try {
-		let ids = []
+		let found = []
 		if (current.type === 'people') {
 			await loadOverview()
 		} else {
-			ids = await loadPhotos[current.type](current)
+			found = await loadPhotos[current.type](current)
 		}
 		// Something else may have been opened in the meantime
 		if (view.value === current) {
-			photos.value = ids
+			photos.value = found
 		}
 	} catch (e) {
 		if (view.value === current) {

@@ -1,8 +1,12 @@
 <template>
-	<ul v-if="fileIds.length" class="grid">
-		<li v-for="id in fileIds" :key="id">
-			<button type="button" aria-label="Open photo" @click="$emit('open', id)">
+	<ul v-if="photos.length" class="grid">
+		<li v-for="{ id, count } in photos" :key="id">
+			<button type="button" :aria-label="count > 1 ? `Open photo, ${count} files` : 'Open photo'" @click="$emit('open', id)">
 				<img :src="previewUrl(id, 512)" alt="" loading="lazy">
+				<span v-if="count > 1" class="count" :title="`${count} files with the same name`">
+					<NcIconSvgWrapper :path="mdiImageMultipleOutline" :size="16" inline />
+					{{ count }}
+				</span>
 			</button>
 		</li>
 	</ul>
@@ -14,12 +18,15 @@
 </template>
 
 <script setup>
-import { mdiImageOutline } from '@mdi/js'
+import { mdiImageMultipleOutline, mdiImageOutline } from '@mdi/js'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { previewUrl } from './api.js'
 
-defineProps({ fileIds: { type: Array, required: true } })
+defineProps({
+	/** Array of { id, count }, count is the number of files with the same name */
+	photos: { type: Array, required: true },
+})
 defineEmits(['open'])
 </script>
 
@@ -31,6 +38,7 @@ defineEmits(['open'])
 }
 
 button {
+	position: relative;
 	display: block;
 	width: 100%;
 	height: auto;
@@ -49,5 +57,20 @@ img {
 	height: 100%;
 	object-fit: cover;
 	cursor: pointer;
+}
+
+.count {
+	position: absolute;
+	inset-block-start: 6px;
+	inset-inline-end: 6px;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 6px;
+	border-radius: var(--border-radius-small);
+	background: rgb(0 0 0 / 60%);
+	color: #fff;
+	font-size: 13px;
+	pointer-events: none;
 }
 </style>
