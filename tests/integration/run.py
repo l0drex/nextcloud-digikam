@@ -99,6 +99,10 @@ def sync():
     return occ('prophoto:sync', ALICE)
 
 
+def photos(user, path):
+    return [p['id'] for p in api(user, 'GET', path)[1]]
+
+
 def parallel(*calls):
     with ThreadPoolExecutor(4) as pool:
         return [f.result() for f in [pool.submit(c) for c in calls]]
@@ -142,10 +146,10 @@ for user in (ALICE, READER):
     check('labels are shown in the app', api(user, 'GET', '/labels')[1] == {'rating': {'4': 1}, 'color': {'2': 1}, 'pick': {'3': 1}}, api(user, 'GET', '/labels'))
 counts = {t['path']: t['count'] for t in api(READER, 'GET', '/tags')[1]}
 check('nested tags are shown in the app, without people', counts.get('Places') == 1 and counts.get('Places/Köln') == 1 and long_tag in counts and not any(p.startswith('People') for p in counts), counts)
-check('a tag includes the photos of tags below it', all(api(READER, 'GET', '/tags/photos?path=' + urllib.request.quote(p))[1] == [file_id] for p in ('Places', 'Places/Köln')))
-check('outsiders see no tags', api(EVE, 'GET', '/tags')[1] == [] and api(EVE, 'GET', '/tags/photos?path=Places')[1] == [])
-check('photos by label', api(BOB, 'GET', '/labels/rating/4')[1] == [file_id])
-check('outsiders see no labels', api(EVE, 'GET', '/labels')[1] == {'rating': {}, 'color': {}, 'pick': {}} and api(EVE, 'GET', '/labels/rating/4')[1] == [])
+check('a tag includes the photos of tags below it', all(photos(READER, '/tags/photos?path=' + urllib.request.quote(p)) == [file_id] for p in ('Places', 'Places/Köln')))
+check('outsiders see no tags', api(EVE, 'GET', '/tags')[1] == [] and photos(EVE, '/tags/photos?path=Places') == [])
+check('photos by label', photos(BOB, '/labels/rating/4') == [file_id])
+check('outsiders see no labels', api(EVE, 'GET', '/labels')[1] == {'rating': {}, 'color': {}, 'pick': {}} and photos(EVE, '/labels/rating/4') == [])
 check('outsiders see nothing', seen[3] == [], seen)
 check('outsiders cannot open the photo', api(EVE, 'GET', f'/photos/{file_id}')[0] == 404)
 check('the photo is unchanged', get(ALICE, 'a.jpg').encode() == photo.decode('utf-8', 'replace').encode())
@@ -155,7 +159,7 @@ put(BOB, 'a.jpg', photo.replace('Places/Köln'.encode(), 'Places/Essen'.encode()
 sync()
 t2 = tags(file_id)
 check('a tag changed in digiKam is replaced', 'Sommer' in t2 and 'Winter' not in t2 and len(t2) == 2, t2)
-check('and also in the app', api(READER, 'GET', '/tags/photos?path=Places/Essen')[1] == [file_id] and api(READER, 'GET', '/tags/photos?path=' + urllib.request.quote('Places/Köln'))[1] == [])
+check('and also in the app', photos(READER, '/tags/photos?path=Places/Essen') == [file_id] and photos(READER, '/tags/photos?path=' + urllib.request.quote('Places/Köln')) == [])
 sync()
 check('a second sync changes nothing', tags(file_id) == t2, tags(file_id))
 
@@ -198,7 +202,7 @@ app_tags = lambda: [t['path'] for t in api(READER, 'GET', '/tags')[1]]
 check('unknown people are ordinary tags at first', 'People/' + EMIL in app_tags(), app_tags())
 put(ALICE, 'e.jpg', jpeg(XMP.replace('Alice', EMIL)))
 sync()
-check('later they move to the people', 'People/' + EMIL not in app_tags() and tagged_id in api(READER, 'GET', '/people/photos?name=' + EMIL)[1], app_tags())
+check('later they move to the people', 'People/' + EMIL not in app_tags() and tagged_id in photos(READER, '/people/photos?name=' + EMIL), app_tags())
 # ---- all images
 for path in ('Trip', 'Trip/Day 10', 'Trip/Day 2'):
     request(BOB, 'MKCOL', dav(BOB, urllib.request.quote(path)))
@@ -218,10 +222,28 @@ request(BOB, 'MKCOL', dav(BOB, 'Trip/Day%203'))
 request(BOB, 'PUT', dav(BOB, 'Trip/Day%203/newest.jpg'), dated('2022:06:01 10:00:00'), {'Content-Type': 'image/jpeg'})
 put(BOB, 'Trip/notes.txt', b'no image')
 sync()
-folders = {f['path']: f['photos'] for f in api(READER, 'GET', '/images')[1]}
-check('images are grouped by the folder they are in', folders.get(FOLDER + '/Trip/Day 2') == [SUB['Trip/Day 2/new.jpg'], SUB['Trip/Day 2/p9.jpg'], SUB['Trip/Day 2/p10.jpg']] and file_id in folders[FOLDER], folders)
+folders = {f['path']: [p['id'] for p in f['photos']] for f in api(READER, 'GET', '/images')[1]}
+check('images are grouped by the folder they are in', folders.get(FOLDER + '/Trip/Day 2') == [SUB['Trip/Day 2/new.jpg'], SUB['Trip/Day 2/p10.jpg'], SUB['Trip/Day 2/p9.jpg']] and file_id in folders[FOLDER], folders)
 check('folders with the latest images come first, those without images are left out', sorted(list(folders)[:2]) == [FOLDER, FOLDER + '/Trip/Day 10'] and list(folders)[2:] == [FOLDER + f'/Trip/Day {n}' for n in (3, 2, 1)], list(folders))
 check('outsiders see no images', api(EVE, 'GET', '/images')[1] == [])
+
+# ---- files with the same name
+request(BOB, 'MKCOL', dav(BOB, 'Pairs'))
+PAIR = {n: put(BOB, 'Pairs/' + n, data)[1] for n, data in (
+    ('x1.ARW', b'II*\0 no real raw file'), ('X1.jpg', jpeg(XMP)), ('x1.png', dated('2030:01:01 00:00:00')), ('x1.txt', b'x'), ('x10.ARW', b'II*\0'), ('x2.jpg', dated('2019:06:01 10:00:00')))}
+put(BOB, 'x1.jpg', SCAN)
+sync()
+pairs = next(f['photos'] for f in api(READER, 'GET', '/images')[1] if f['path'] == FOLDER + '/Pairs')
+check('files with the same name are one photo, the JPEG is shown', {p['id']: p['count'] for p in pairs} == {PAIR['X1.jpg']: 3, PAIR['x10.ARW']: 1, PAIR['x2.jpg']: 1} and pairs[-1]['id'] == PAIR['x2.jpg'], (pairs, PAIR))
+group = api(READER, 'GET', f"/photos/{PAIR['x1.ARW']}")[1]['group']
+check('a photo knows the others with its name, RAW comes last', [g['id'] for g in group] == [PAIR['X1.jpg'], PAIR['x1.png'], PAIR['x1.ARW']], group)
+make = XMP.replace('xmp:Rating=', 'xmp:CreateDate="2023-05-06T07:08:09+02:00" xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:aux="http://ns.adobe.com/exif/1.0/aux/" tiff:Make="Canon" tiff:Model="Canon EOS 5D" aux:Lens="EF50mm" xmp:Rating=')
+_, camera_id = put(BOB, 'camera.jpg', jpeg(make))
+sync()
+details = api(READER, 'GET', f'/photos/{camera_id}')[1]
+check('date, camera, lens and faces of a photo', (details['taken'], details['camera'], details['lens'], [f['name'] for f in details['faces']]) == (1683356889, 'Canon EOS 5D', 'EF50mm', ['Alice', 'Bob']), details)
+check('a file without them', api(READER, 'GET', f"/photos/{PAIR['x1.ARW']}")[1].items() >= {'camera': None, 'lens': None, 'taken': None}.items())
+check('a photo without others is alone', len(api(READER, 'GET', f"/photos/{PAIR['x2.jpg']}")[1]['group']) == 1)
 
 # ---- background jobs and page
 put(BOB, 'c.jpg', jpeg(XMP.replace('Alice', 'Frida')))
