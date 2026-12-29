@@ -202,12 +202,25 @@ check('later they move to the people', 'People/' + EMIL not in app_tags() and ta
 # ---- all images
 for path in ('Trip', 'Trip/Day 10', 'Trip/Day 2'):
     request(BOB, 'MKCOL', dav(BOB, urllib.request.quote(path)))
-SUB = {n: put(BOB, urllib.request.quote(n), SCAN)[1] for n in ('Trip/Day 10/x.jpg', 'Trip/Day 2/p10.jpg', 'Trip/Day 2/p9.jpg')}
+SUB = {n: put(BOB, urllib.request.quote(n), SCAN)[1] for n in ('Trip/Day 10/x.jpg',)}
+for n in ('Trip/Day 2/p10.jpg', 'Trip/Day 2/p9.jpg'):
+    # Without a date inside, that of the file counts
+    SUB[n] = int(request(BOB, 'PUT', dav(BOB, urllib.request.quote(n)), SCAN, {'Content-Type': 'image/jpeg', 'X-OC-MTime': '1500000000'})[2]['OC-FileId'][:8])
+def dated(date):
+    return SCAN[:2] + b'\xff\xe1' + struct.pack('>H', 78) + b'Exif\0\0MM\0\x2a' + struct.pack('>IHHHIII', 8, 1, 0x8769, 4, 1, 26, 0) + struct.pack('>HHHIII', 1, 0x9003, 2, 20, 44, 0) + date.encode() + b'\0\0\0\0\0\0\0' + SCAN[2:]
+
+
+# The date inside the photo counts, not that of the file. Their names sort the other way round.
+SUB['Trip/Day 2/new.jpg'] = put(BOB, urllib.request.quote('Trip/Day 2/new.jpg'), dated('2021:06:01 10:00:00'))[1]
+request(BOB, 'MKCOL', dav(BOB, 'Trip/Day%201'))
+request(BOB, 'PUT', dav(BOB, 'Trip/Day%201/old.jpg'), dated('2020:06:01 10:00:00'), {'Content-Type': 'image/jpeg'})
+request(BOB, 'MKCOL', dav(BOB, 'Trip/Day%203'))
+request(BOB, 'PUT', dav(BOB, 'Trip/Day%203/newest.jpg'), dated('2022:06:01 10:00:00'), {'Content-Type': 'image/jpeg'})
 put(BOB, 'Trip/notes.txt', b'no image')
 sync()
 folders = {f['path']: f['photos'] for f in api(READER, 'GET', '/images')[1]}
-check('images are grouped by the folder they are in', folders.get(FOLDER + '/Trip/Day 2') == [SUB['Trip/Day 2/p9.jpg'], SUB['Trip/Day 2/p10.jpg']] and file_id in folders[FOLDER], folders)
-check('folders are sorted, those without images are left out', list(folders) == [FOLDER, FOLDER + '/Trip/Day 2', FOLDER + '/Trip/Day 10'], list(folders))
+check('images are grouped by the folder they are in', folders.get(FOLDER + '/Trip/Day 2') == [SUB['Trip/Day 2/new.jpg'], SUB['Trip/Day 2/p9.jpg'], SUB['Trip/Day 2/p10.jpg']] and file_id in folders[FOLDER], folders)
+check('folders with the latest images come first, those without images are left out', sorted(list(folders)[:2]) == [FOLDER, FOLDER + '/Trip/Day 10'] and list(folders)[2:] == [FOLDER + f'/Trip/Day {n}' for n in (3, 2, 1)], list(folders))
 check('outsiders see no images', api(EVE, 'GET', '/images')[1] == [])
 
 # ---- background jobs and page
