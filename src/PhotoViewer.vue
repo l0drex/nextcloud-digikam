@@ -6,6 +6,7 @@
 					:file-id="current"
 					:name="photo?.name ?? ''"
 					:faces="photo?.fileId === current ? photo.faces : []"
+					:highlighted="highlighted"
 					:neighbors="neighbors" />
 				<NcNoteCard v-if="failed" class="failed" type="error" text="This photo is not available." />
 				<NcButton v-if="previous !== undefined" class="previous" aria-label="Previous photo" @click="$emit('open', previous)">
@@ -39,7 +40,13 @@
 						<h3>People</h3>
 						<ul class="faces">
 							<li v-for="face in photo.faces" :key="face.id">
-								<a :href="personHash(face.name)" @click="$emit('close')">
+								<a
+									:href="personHash(face.name)"
+									@mouseenter="highlighted = face.id"
+									@mouseleave="highlighted = null"
+									@focus="highlighted = face.id"
+									@blur="highlighted = null"
+									@click="$emit('close')">
 									<FaceCrop :face="face" />
 									<span>{{ displayName(face.name) }}</span>
 								</a>
@@ -117,6 +124,8 @@ const emit = defineEmits(['close', 'open'])
 const current = ref(props.fileId)
 const photo = ref(null)
 const failed = ref(false)
+/** Id of the face that is pointed at in the sidebar */
+const highlighted = ref(null)
 const collapsed = ref(localStorage.getItem(COLLAPSED) === 'true')
 
 const index = computed(() => props.fileIds.indexOf(props.fileId))
@@ -177,6 +186,7 @@ function onTouchEnd({ changedTouches: [end] }) {
 
 watch(() => props.fileId, (fileId) => { current.value = fileId })
 watch(current, async (fileId) => {
+	highlighted.value = null
 	failed.value = false
 	try {
 		const loaded = await getPhoto(fileId)

@@ -7,6 +7,7 @@
 					v-for="face in faces.filter(({ w }) => w > 0)"
 					:key="face.id"
 					class="box"
+					:class="{ 'box--highlighted': face.id === highlighted }"
 					:title="displayName(face.name)"
 					:style="{ left: percent(face.x), top: percent(face.y), width: percent(face.w), height: percent(face.h) }">
 					<span>{{ displayName(face.name) }}</span>
@@ -35,6 +36,8 @@ const props = defineProps({
 	fileId: { type: Number, required: true },
 	name: { type: String, required: true },
 	faces: { type: Array, required: true },
+	/** Id of the face to show the frame of, as if hovering over it */
+	highlighted: { type: Number, default: null },
 	/** Ids of the photos that are probably opened next */
 	neighbors: { type: Array, required: true },
 })
@@ -162,7 +165,8 @@ img {
 	transition: opacity 100ms;
 }
 
-.box:hover {
+.box:hover,
+.box--highlighted {
 	opacity: 1;
 }
 
