@@ -60,3 +60,63 @@ export function yearMarks({ columns, rowHeight, sections }) {
 			.map(({ date }, row) => ({ year: yearOf(date), y: gridTop + row * rowHeight })))
 	return entries.filter(({ year }, index) => year !== entries[index - 1]?.year)
 }
+
+const monthOf = (date) => new Date(date * 1000).toISOString().slice(0, 7)
+
+/**
+ * How many photos were taken in the month of the photo at each position, compared to the busiest month.
+ *
+ * @param {Array<number>} positions in even steps
+ * @return {Array<number>} from 0 to 1, smoothed
+ */
+export function activityAt(layout, positions) {
+	if (!layout.sections.length) {
+		return []
+	}
+	const months = new Map()
+	for (const { photos } of layout.sections) {
+		for (const { date } of photos) {
+			const month = monthOf(date)
+			months.set(month, (months.get(month) ?? 0) + 1)
+		}
+	}
+	const most = Math.max(...months.values())
+	const values = positions.map((y) => {
+		const { section, index } = photoAt(layout, y)
+		// The root keeps quiet months visible next to very busy ones
+		return Math.sqrt(months.get(monthOf(layout.sections[section].photos[index].date)) / most)
+	})
+	const weights = [1, 2, 3, 2, 1]
+	return values.map((_, i) => {
+		let sum = 0
+		let total = 0
+		weights.forEach((weight, j) => {
+			const value = values[i + j - 2]
+			if (value !== undefined) {
+				sum += weight * value
+				total += weight
+			}
+		})
+		return sum / total
+	})
+}
+
+/**
+ * A smooth line from the top to the bottom as an SVG path.
+ *
+ * @param {Array<number>} values from 0 at the right edge to 1 at the left edge
+ */
+export function curveOf(values, width, top, bottom) {
+	if (values.length < 2) {
+		return ''
+	}
+	const round = (number) => Math.round(number * 10) / 10
+	const x = (i) => round(width * (1 - values[i]))
+	const y = (i) => round(top + (bottom - top) * i / (values.length - 1))
+	let path = `M${x(0)} ${y(0)}`
+	for (let i = 1; i < values.length; i++) {
+		const middle = round((y(i - 1) + y(i)) / 2)
+		path += `C${x(i - 1)} ${middle} ${x(i)} ${middle} ${x(i)} ${y(i)}`
+	}
+	return path
+}

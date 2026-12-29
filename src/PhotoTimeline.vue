@@ -19,6 +19,7 @@
 				:position="Math.min(1, scrollTop / range)"
 				:date-at="dateAt"
 				:marks="marks"
+				:activity="activity"
 				@scroll="scroller.scrollTop = $event * range"
 				@wheel="onWheel" />
 		</Teleport>
@@ -31,12 +32,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTem
 import DateScrollbar from './DateScrollbar.vue'
 import PhotoGrid from './PhotoGrid.vue'
 import { scrollerOf } from './scroll.js'
-import { GAP, layoutOf, photoAt, positionOf, visibleSections, yearMarks } from './timeline.js'
+import { activityAt, GAP, layoutOf, photoAt, positionOf, visibleSections, yearMarks } from './timeline.js'
 
 /** Photos this close to the view are on the page. Further than the distance at which previews start to load. */
 const MARGIN = 800
 /** The photos on the page only change after scrolling this far */
 const STEP = 200
+/** Points of the curve next to the scrollbar */
+const POINTS = 64
 
 const props = defineProps({
 	/** Array of { key, name, parent, photos }, photos as in PhotoGrid but with their date */
@@ -65,6 +68,11 @@ const marks = computed(() => yearMarks(layout.value).map(({ year, y }) => ({
 	year,
 	position: Math.min(1, (above.value + y) / scrollHeight.value),
 })))
+
+const activity = computed(() => activityAt(
+	layout.value,
+	Array.from({ length: POINTS }, (_, i) => i / (POINTS - 1) * scrollHeight.value - above.value),
+))
 
 // The date is the time on the camera's clock, see PhotoViewer
 const format = new Intl.DateTimeFormat(getCanonicalLocale(), { dateStyle: 'medium', timeZone: 'UTC' })

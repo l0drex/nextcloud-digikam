@@ -16,6 +16,10 @@
 		@pointercancel="onUp"
 		@pointerleave="hovered = null"
 		@wheel.prevent="$emit('wheel', $event)">
+		<svg v-if="curve" class="activity" :width="CURVE_WIDTH" :height="height" aria-hidden="true">
+			<path class="activity__area" :d="`${curve}H${CURVE_WIDTH}V${MARGIN}Z`" />
+			<path class="activity__line" :d="curve" />
+		</svg>
 		<span v-for="{ year, y } in shownMarks" :key="y" class="year" :style="{ top: `${y}px` }" aria-hidden="true">{{ year }}</span>
 		<span class="thumb" :style="{ top: `${toPixels(position)}px` }" />
 		<span v-if="active" class="date" :style="{ top: `${toPixels(pointed)}px` }" aria-hidden="true">{{ dateAt(pointed) }}</span>
@@ -24,10 +28,12 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { curveOf } from './timeline.js'
 
 /** Half of the thumb's height, it does not leave the track */
 const MARGIN = 20
 const YEAR_HEIGHT = 20
+const CURVE_WIDTH = 40
 /** How long the date stays after scrolling, in milliseconds */
 const LINGER = 1000
 
@@ -38,6 +44,8 @@ const props = defineProps({
 	dateAt: { type: Function, required: true },
 	/** Array of { year, position } */
 	marks: { type: Array, required: true },
+	/** How many photos there are around even steps from the start to the end, from 0 to 1 */
+	activity: { type: Array, required: true },
 })
 const emit = defineEmits(['scroll', 'wheel'])
 
@@ -67,6 +75,8 @@ const shownMarks = computed(() => {
 	}
 	return result
 })
+
+const curve = computed(() => height.value > 2 * MARGIN ? curveOf(props.activity, CURVE_WIDTH, MARGIN, height.value - MARGIN) : '')
 
 const pointerY = (event) => event.clientY - track.value.getBoundingClientRect().top
 
@@ -127,6 +137,29 @@ onBeforeUnmount(() => {
 	user-select: none;
 }
 
+.activity {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	pointer-events: none;
+}
+
+.activity:dir(rtl) {
+	transform: scaleX(-1);
+}
+
+.activity__area {
+	fill: var(--color-primary-element);
+	opacity: 0.12;
+}
+
+.activity__line {
+	fill: none;
+	stroke: var(--color-primary-element);
+	stroke-width: 1.5;
+	opacity: 0.6;
+}
+
 .thumb,
 .year,
 .date {
@@ -149,7 +182,7 @@ onBeforeUnmount(() => {
 
 .year {
 	inset-inline-end: 14px;
-	color: var(--color-text-maxcontrast);
+	color: var(--color-main-text);
 	font-size: 12px;
 	line-height: 20px;
 }
@@ -164,12 +197,13 @@ onBeforeUnmount(() => {
 	white-space: nowrap;
 }
 
-/* The photos need the space, so the years only show up while scrolling */
+/* The photos need the space, so the years and the curve only show up while scrolling */
 @media (max-width: 700px) {
 	.track {
 		width: 24px;
 	}
 
+	.track:not(.track--active) .activity,
 	.track:not(.track--active) .year {
 		display: none;
 	}
