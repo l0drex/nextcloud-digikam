@@ -18,12 +18,6 @@ final class Exif {
 	private const HEIGHT = 0xA003;
 	private const LENS_MAKE = 0xA433;
 	private const LENS_MODEL = 0xA434;
-	/** Most cameras only store the model. These parts of it are only used by one maker. */
-	private const LENS_MAKERS = [
-		'Sigma' => '/\| (Art|Contemporary|Sports)\b|\bD[CG] (DN|HSM|OS)\b/',
-		'Tamron' => '/\bDi (II|III)\b|\b[AB]\d{3}$/',
-		'Sony' => '/^(E|FE) .*\b(OSS|GM|ZA)\b|^(E|FE) PZ /',
-	];
 
 	private readonly bool $little;
 
@@ -95,18 +89,9 @@ final class Exif {
 		return self::lensName($this->text($entries, self::LENS_MAKE), $this->text($entries, self::LENS_MODEL));
 	}
 
-	/** The maker and model of a lens, null if the model is unknown */
+	/** The maker, which many cameras do not store, and the model of a lens. Null if the model is unknown. */
 	public static function lensName(?string $make, ?string $model): ?string {
-		if ($model === null) {
-			return null;
-		}
-		foreach ($make === null ? self::LENS_MAKERS : [] as $name => $pattern) {
-			if (preg_match($pattern, $model) === 1) {
-				$make = $name;
-				break;
-			}
-		}
-		return self::cameraName($make, $model);
+		return $model === null ? null : self::cameraName($make, $model);
 	}
 
 	/** Most makers repeat their name in the model, such as "NIKON CORPORATION" and "NIKON D5200" */

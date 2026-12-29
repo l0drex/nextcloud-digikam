@@ -37,13 +37,9 @@ final class ExifTest extends TestCase {
 
 	public function testLensName(): void {
 		foreach ([
-			[null, '10-18mm F2.8 DC DN | Contemporary 023', 'Sigma 10-18mm F2.8 DC DN | Contemporary 023'],
-			[null, 'E 55-210mm F4.5-6.3 OSS', 'Sony E 55-210mm F4.5-6.3 OSS'],
-			[null, 'E 17-70mm F2.8 B070', 'Tamron E 17-70mm F2.8 B070'],
-			[null, 'OLYMPUS M.14-42mm F3.5-5.6 II R', 'OLYMPUS M.14-42mm F3.5-5.6 II R'],
-			[null, 'SIGMA 30mm F1.4 DC DN', 'SIGMA 30mm F1.4 DC DN'],
-			// Several makers have such names
-			[null, 'E 28-75mm F2.8', 'E 28-75mm F2.8'],
+			// Only what is stored, even if the name belongs to a known maker
+			[null, '10-18mm F2.8 DC DN | Contemporary 023', '10-18mm F2.8 DC DN | Contemporary 023'],
+			['Sigma', '10-18mm F2.8 DC DN', 'Sigma 10-18mm F2.8 DC DN'],
 			['Apple', 'iPhone back camera', 'Apple iPhone back camera'],
 			['Canon', 'Canon EF50mm', 'Canon EF50mm'],
 			['Apple', null, null],
