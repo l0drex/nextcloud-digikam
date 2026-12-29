@@ -6,7 +6,8 @@
 	"type": "module",
 	"scripts": {
 		"build": "vite build",
-		"dev": "vite build --mode development --watch"
+		"dev": "vite build --mode development --watch",
+		"test": "node --test tests/js/*.test.js"
 	},
 	"browserslist": [
 		"extends @nextcloud/browserslist-config"

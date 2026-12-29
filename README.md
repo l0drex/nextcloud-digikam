@@ -119,6 +119,7 @@ In the metadata settings, let digiKam write tags, labels and face tags **to the 
 
 ```sh
 composer install && composer test
+npm test
 ```
 
 `tests/integration/run.py` tests a complete server including group folders. It creates users and files, so only use it with
