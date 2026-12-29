@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ProPhoto\Command;
 
+use OCA\ProPhoto\Service\ContactLinks;
 use OCA\ProPhoto\Service\Favorites;
 use OCA\ProPhoto\Service\PhotosBridge;
 use OCA\ProPhoto\Service\Settings;
@@ -19,6 +20,7 @@ class Sync extends Command {
 		private SyncService $sync,
 		private PhotosBridge $photos,
 		private Favorites $favorites,
+		private ContactLinks $contacts,
 	) {
 		parent::__construct();
 	}
@@ -60,7 +62,9 @@ class Sync extends Command {
 		$this->photos->markOutdated();
 		$this->photos->run();
 		$this->favorites->markOutdated();
+		$this->contacts->markOutdated();
 		$this->favorites->run();
+		$this->contacts->run();
 		return $failed === 0 ? self::SUCCESS : self::FAILURE;
 	}
 }

@@ -6,8 +6,10 @@ namespace OCA\ProPhoto\Controller;
 
 use OCA\ProPhoto\AppInfo\Application;
 use OCA\ProPhoto\BackgroundJob\CrawlUserJob;
-use OCA\ProPhoto\Service\LibraryService;
+use OCA\ProPhoto\Service\AddressBooks;
+use OCA\ProPhoto\Service\ContactLinks;
 use OCA\ProPhoto\Service\Favorites;
+use OCA\ProPhoto\Service\LibraryService;
 use OCA\ProPhoto\Service\PhotosBridge;
 use OCA\ProPhoto\Service\Settings;
 use OCA\ProPhoto\Service\Store;
@@ -21,6 +23,7 @@ use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\IRequest;
+use Psr\Log\LoggerInterface;
 
 class ApiController extends Controller {
 	public function __construct(
@@ -31,8 +34,11 @@ class ApiController extends Controller {
 		private LibraryService $library,
 		private PhotosBridge $photos,
 		private Favorites $favorites,
+		private ContactLinks $contacts,
+		private AddressBooks $books,
 		private IRootFolder $root,
 		private IJobList $jobs,
+		private LoggerInterface $logger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -44,6 +50,7 @@ class ApiController extends Controller {
 			'folder' => $this->settings->folder($this->userId),
 			'photosApp' => $this->settings->photosApp($this->userId),
 			'favorites' => $this->settings->favorites($this->userId),
+			'contacts' => $this->settings->contacts($this->userId),
 			'photosAppProblem' => $this->photos->problem(),
 			'status' => $this->store->status($this->userId),
 		]);
@@ -51,7 +58,7 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'PUT', url: '/api/settings')]
-	public function saveSettings(string $folder, bool $photosApp = false, bool $favorites = false): JSONResponse {
+	public function saveSettings(string $folder, bool $photosApp = false, bool $favorites = false, bool $contacts = false): JSONResponse {
 		$folder = trim($folder, "/ \t");
 		if ($folder !== '') {
 			try {
@@ -64,9 +71,10 @@ class ApiController extends Controller {
 			}
 			$folder = '/' . $folder;
 		}
-		$this->settings->save($this->userId, $folder, $photosApp, $favorites);
+		$this->settings->save($this->userId, $folder, $photosApp, $favorites, $contacts);
 		$this->photos->markOutdated();
 		$this->favorites->markOutdated();
+		$this->contacts->markOutdated();
 		if ($folder === '') {
 			$this->store->forgetUser($this->userId);
 		} else {
@@ -98,6 +106,55 @@ class ApiController extends Controller {
 	#[FrontpageRoute(verb: 'GET', url: '/api/people/photos')]
 	public function photosOfPerson(string $name): JSONResponse {
 		return new JSONResponse($this->library->photosOfPerson($this->userId, $name));
+	}
+
+	/** The faces to choose a contact photo from, the latest first */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/people/faces')]
+	public function facesOfPerson(string $name): JSONResponse {
+		return new JSONResponse($this->library->facesOfPerson($this->userId, $name));
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/contacts')]
+	public function searchContacts(string $search = ''): JSONResponse {
+		return new JSONResponse($this->books->search($this->userId, $search, 30));
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/people/contact')]
+	public function contact(string $name): JSONResponse {
+		return new JSONResponse(['contact' => $this->contacts->contact($this->userId, $name)]);
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'PUT', url: '/api/people/contact')]
+	public function linkContact(string $name, int $book, string $uid): JSONResponse {
+		if (!$this->contacts->link($this->userId, $name, $book, $uid)) {
+			return $this->error('This contact is not available', Http::STATUS_NOT_FOUND);
+		}
+		return $this->contact($name);
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'DELETE', url: '/api/people/contact')]
+	public function unlinkContact(string $name): JSONResponse {
+		$this->contacts->unlink($this->userId, $name);
+		return $this->contact($name);
+	}
+
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'PUT', url: '/api/people/contact/photo')]
+	public function chooseContactPhoto(string $name, int $faceId): JSONResponse {
+		try {
+			if (!$this->contacts->choosePhoto($this->userId, $name, $faceId)) {
+				return $this->error('This face is not available any more. Reload the page and try again.', Http::STATUS_NOT_FOUND);
+			}
+		} catch (\Exception $e) {
+			$this->logger->warning('Could not set the photo of a contact', ['exception' => $e, 'app' => Application::APP_ID]);
+			return $this->error('This photo cannot be used for a contact.');
+		}
+		return $this->contact($name);
 	}
 
 	#[NoAdminRequired]

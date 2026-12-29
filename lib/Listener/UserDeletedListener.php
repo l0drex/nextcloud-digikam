@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ProPhoto\Listener;
 
+use OCA\ProPhoto\Service\ContactLinks;
 use OCA\ProPhoto\Service\Favorites;
 use OCA\ProPhoto\Service\Store;
 use OCP\EventDispatcher\Event;
@@ -15,6 +16,7 @@ class UserDeletedListener implements IEventListener {
 	public function __construct(
 		private Store $store,
 		private Favorites $favorites,
+		private ContactLinks $contacts,
 	) {
 	}
 
@@ -22,6 +24,7 @@ class UserDeletedListener implements IEventListener {
 		if ($event instanceof UserDeletedEvent) {
 			$this->store->forgetUser($event->getUser()->getUID());
 			$this->favorites->forgetUser($event->getUser()->getUID());
+			$this->contacts->forgetUser($event->getUser()->getUID());
 		}
 	}
 }

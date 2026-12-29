@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ProPhoto\BackgroundJob;
 
+use OCA\ProPhoto\Service\ContactLinks;
 use OCA\ProPhoto\Service\Favorites;
 use OCA\ProPhoto\Service\PhotosBridge;
 use OCA\ProPhoto\Service\SyncService;
@@ -18,6 +19,7 @@ class ProcessQueueJob extends TimedJob {
 		private SyncService $sync,
 		private PhotosBridge $photos,
 		private Favorites $favorites,
+		private ContactLinks $contacts,
 	) {
 		parent::__construct($time);
 		$this->setInterval(60);
@@ -32,8 +34,10 @@ class ProcessQueueJob extends TimedJob {
 		if ($changed) {
 			$this->photos->markOutdated();
 			$this->favorites->markOutdated();
+			$this->contacts->markOutdated();
 		}
 		$this->photos->run();
 		$this->favorites->run();
+		$this->contacts->run();
 	}
 }

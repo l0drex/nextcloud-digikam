@@ -38,10 +38,21 @@ class Settings {
 		return array_map('strval', iterator_to_array($this->config->searchUsersByValueBool(Application::APP_ID, 'favorites', true), false));
 	}
 
-	public function save(string $userId, string $folder, bool $photosApp, bool $favorites): void {
+	/** Link people to this user's contacts with the same name */
+	public function contacts(string $userId): bool {
+		return $this->config->getValueBool($userId, Application::APP_ID, 'contacts');
+	}
+
+	/** @return list<string> */
+	public function usersWithContacts(): array {
+		return array_map('strval', iterator_to_array($this->config->searchUsersByValueBool(Application::APP_ID, 'contacts', true), false));
+	}
+
+	public function save(string $userId, string $folder, bool $photosApp, bool $favorites, bool $contacts): void {
 		$this->config->setValueString($userId, Application::APP_ID, 'folder', $folder);
 		$this->config->setValueBool($userId, Application::APP_ID, 'photos_app', $photosApp);
 		$this->config->setValueBool($userId, Application::APP_ID, 'favorites', $favorites);
+		$this->config->setValueBool($userId, Application::APP_ID, 'contacts', $contacts);
 	}
 
 	/** @return list<string> users that have chosen a folder */

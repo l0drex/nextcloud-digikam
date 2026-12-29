@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ProPhoto\BackgroundJob;
 
+use OCA\ProPhoto\Service\ContactLinks;
 use OCA\ProPhoto\Service\Favorites;
 use OCA\ProPhoto\Service\PhotosBridge;
 use OCA\ProPhoto\Service\Settings;
@@ -19,6 +20,7 @@ class CrawlJob extends TimedJob {
 		private SyncService $sync,
 		private PhotosBridge $photos,
 		private Favorites $favorites,
+		private ContactLinks $contacts,
 	) {
 		parent::__construct($time);
 		$this->setInterval(3600);
@@ -32,5 +34,6 @@ class CrawlJob extends TimedJob {
 		// Members of a group may have come or gone
 		$this->photos->markOutdated();
 		$this->favorites->markOutdated();
+		$this->contacts->markOutdated();
 	}
 }
