@@ -1,5 +1,5 @@
 <template>
-	<li class="section">
+	<li class="navigation-section">
 		<button class="heading" type="button" :aria-expanded="open ? 'true' : 'false'" @click="toggle">
 			<span>{{ name }}</span>
 			<NcIconSvgWrapper :path="open ? mdiChevronUp : mdiChevronDown" inline />
@@ -31,8 +31,15 @@ function toggle() {
 </script>
 
 <style scoped>
+/* As between other entries */
+ul {
+	display: flex;
+	flex-direction: column;
+	gap: var(--default-grid-baseline);
+}
+
 /* More specific than Nextcloud's styles for all buttons */
-.section > button.heading {
+.navigation-section > button.heading {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -49,11 +56,11 @@ function toggle() {
 	text-align: start;
 }
 
-.section > button.heading:hover {
+.navigation-section > button.heading:hover {
 	background: var(--color-background-hover);
 }
 
-.section > button.heading:focus-visible {
+.navigation-section > button.heading:focus-visible {
 	outline: 2px solid var(--color-main-text);
 	outline-offset: -2px;
 }
