@@ -21,7 +21,7 @@
 		</svg>
 		<span v-for="{ year, y } in shownMarks" :key="y" class="year" :style="{ top: `${y}px` }" aria-hidden="true">{{ year }}</span>
 		<span class="thumb" :style="{ top: `${toPixels(position)}px` }" />
-		<span v-if="active" class="label" :style="{ top: `${toPixels(pointed)}px` }" aria-hidden="true">
+		<span v-if="active" class="label" :style="{ top: `${labelTop}px` }" aria-hidden="true">
 			<span v-if="label.folder" class="folder">{{ label.folder }}</span>
 			<span>{{ label.date }}</span>
 		</span>
@@ -35,6 +35,8 @@ import { curveOf } from './timeline.js'
 /** Half of the thumb's height, it does not leave the track */
 const MARGIN = 20
 const YEAR_HEIGHT = 20
+/** Half of the label's height with some space, so that it is not cut off */
+const LABEL_MARGIN = 32
 const CURVE_WIDTH = 40
 /** How long the date stays after scrolling, in milliseconds */
 const LINGER = 1000
@@ -66,6 +68,7 @@ const pointed = computed(() => dragging.value ? props.position : hovered.value ?
 const label = computed(() => props.labelAt(pointed.value))
 
 const toPixels = (position) => MARGIN + position * Math.max(0, height.value - 2 * MARGIN)
+const labelTop = computed(() => Math.max(LABEL_MARGIN, Math.min(height.value - LABEL_MARGIN, toPixels(pointed.value))))
 const toPosition = (y) => Math.min(1, Math.max(0, (y - MARGIN) / Math.max(1, height.value - 2 * MARGIN)))
 
 /** Without those that would overlap */

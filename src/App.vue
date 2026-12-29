@@ -252,6 +252,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', load))
 <style scoped>
 .content {
 	position: relative;
+	overflow: hidden;
 	height: 100%;
 }
 
