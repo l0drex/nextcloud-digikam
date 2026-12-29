@@ -1,20 +1,23 @@
 <template>
 	<span class="crop">
 		<img
-			:src="previewUrl(face.fileId, 1024)"
+			:src="hasPreview ? previewUrl(face.fileId, 1024) : thumbnailUrl(face.fileId, true)"
 			:style="position"
 			alt=""
 			loading="lazy"
+			@error="hasPreview = false"
 			@load="ratio = $event.target.naturalWidth / $event.target.naturalHeight">
 	</span>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
-import { previewUrl } from './api.js'
+import { previewUrl, thumbnailUrl } from './api.js'
 
 const props = defineProps({ face: { type: Object, required: true } })
 const ratio = ref(0)
+/** RAW files often have none, but contain a picture */
+const hasPreview = ref(true)
 
 /** Shows only the face, by scaling and shifting the whole preview inside a square */
 const position = computed(() => {

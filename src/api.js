@@ -34,6 +34,10 @@ export const getSettings = () => request('get', '/settings')
 export const saveSettings = (folder, photosApp, favorites, contacts) => request('put', '/settings', { data: { folder, photosApp, favorites, contacts } })
 export const startSync = () => request('post', '/sync')
 
-/** Shows an icon for files without a preview, such as RAW files on most servers */
-export const previewUrl = (fileId, size) => generateUrl('/core/preview') + `?fileId=${fileId}&x=${size}&y=${size}&a=1&mimeFallback=true`
+/** Fails for files without a preview, such as RAW files on most servers */
+export const previewUrl = (fileId, size) => generateUrl('/core/preview') + `?fileId=${fileId}&x=${size}&y=${size}&a=1&forceIcon=0`
+/** Shows an icon for files without a preview */
+export const iconUrl = (fileId) => generateUrl('/core/preview') + `?fileId=${fileId}&x=256&y=256&a=1&mimeFallback=true`
+/** The picture inside the photo, which is available at once. Fails if there is none. */
+export const thumbnailUrl = (fileId, large = false) => generateUrl('/apps/prophoto/api/photos/{fileId}/thumbnail', { fileId }) + (large ? '?large=1' : '')
 export const fileUrl = (fileId) => generateUrl('/f/{fileId}', { fileId })

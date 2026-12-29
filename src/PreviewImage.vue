@@ -5,18 +5,22 @@
 <script>
 import { createQueue } from './queue.js'
 
-// Browsers often allow six connections, this leaves some for everything else
-const enqueue = createQueue(4)
+// Browsers often allow six connections. Thumbnails are fast, so they do not wait for previews.
+const previews = createQueue(4)
+const thumbnails = createQueue(2)
 </script>
 
 <script setup>
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
-import { previewUrl } from './api.js'
+import { iconUrl, previewUrl, thumbnailUrl } from './api.js'
+import { loadImage } from './image.js'
 import { watchVisibility } from './scroll.js'
 
 /** Sizes that Nextcloud has. It would round others up, and has to create each size once. */
 const SMALL = 256
 const LARGE = 1024
+/** Previews that exist already are faster than this, then the thumbnail is not needed */
+const PATIENCE = 150
 
 const props = defineProps({ fileId: { type: Number, required: true } })
 
@@ -24,7 +28,13 @@ const image = useTemplateRef('image')
 const src = ref(undefined)
 let next = SMALL
 let near = false
-let cancel = null
+let hasPreview = false
+let previewFailed = false
+/** null until it is known whether the photo contains one */
+let hasThumbnail = null
+let cancelPreview = null
+let cancelThumbnail = null
+let timer
 let unwatch = null
 
 /** Images in view go first, from top to bottom, then the closest ones */
@@ -34,46 +44,74 @@ function priority() {
 	return (next === LARGE ? 1e6 : 0) + (distance > 0 ? 1e5 + distance : top)
 }
 
-function load() {
+function loadPreview() {
 	const size = next
-	cancel = enqueue({
+	cancelPreview = previews({
 		priority,
-		start(done) {
-			const loader = new Image()
-			loader.onload = () => {
-				cancel = null
-				src.value = loader.src
-				// Large tiles and sharp screens need more. If the small one is not that big, there is no larger one.
-				const { naturalWidth: width, naturalHeight: height } = loader
-				const needed = image.value.clientWidth * window.devicePixelRatio
-				const enough = size === LARGE || Math.max(width, height) < SMALL || needed <= Math.min(width, height) * 1.5
-				if (enough) {
-					unwatch()
-				} else {
-					next = LARGE
-					if (near) {
-						load()
-					}
+		start: (done) => loadImage(previewUrl(props.fileId, size), (loaded) => {
+			cancelPreview = null
+			hasPreview = true
+			stopThumbnail()
+			src.value = loaded.src
+			// Large tiles and sharp screens need more. If the small one is not that big, there is no larger one.
+			const { naturalWidth: width, naturalHeight: height } = loaded
+			const needed = image.value.clientWidth * window.devicePixelRatio
+			if (size === LARGE || Math.max(width, height) < SMALL || needed <= Math.min(width, height) * 1.5) {
+				unwatch()
+			} else {
+				next = LARGE
+				if (near) {
+					loadPreview()
 				}
-				done()
 			}
-			loader.onerror = () => {
-				// Tried again when it comes into view the next time
-				cancel = null
-				done()
+			done()
+		}, () => {
+			// Tried again when it comes into view the next time
+			cancelPreview = null
+			previewFailed = true
+			if (hasThumbnail === null && !cancelThumbnail) {
+				loadThumbnail()
 			}
-			loader.src = previewUrl(props.fileId, size)
-			return () => {
-				loader.onload = loader.onerror = null
-				loader.src = ''
-			}
-		},
+			showIcon()
+			done()
+		}),
 	})
 }
 
+function loadThumbnail() {
+	clearTimeout(timer)
+	cancelThumbnail = thumbnails({
+		priority,
+		start: (done) => loadImage(thumbnailUrl(props.fileId), (loaded) => {
+			cancelThumbnail = null
+			hasThumbnail = true
+			src.value = loaded.src
+			done()
+		}, () => {
+			cancelThumbnail = null
+			hasThumbnail = false
+			showIcon()
+			done()
+		}),
+	})
+}
+
+function showIcon() {
+	if (previewFailed && hasThumbnail === false && !hasPreview) {
+		src.value = iconUrl(props.fileId)
+	}
+}
+
+function stopThumbnail() {
+	clearTimeout(timer)
+	cancelThumbnail?.()
+	cancelThumbnail = null
+}
+
 function stop() {
-	cancel?.()
-	cancel = null
+	stopThumbnail()
+	cancelPreview?.()
+	cancelPreview = null
 }
 
 onMounted(() => {
@@ -82,8 +120,14 @@ onMounted(() => {
 		if (!isNear) {
 			// Do not keep those in view waiting
 			stop()
-		} else if (!cancel) {
-			load()
+			return
+		}
+		if (!cancelPreview) {
+			loadPreview()
+		}
+		if (hasThumbnail === null && !hasPreview && !cancelThumbnail) {
+			clearTimeout(timer)
+			timer = setTimeout(loadThumbnail, PATIENCE)
 		}
 	})
 })
