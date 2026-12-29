@@ -1,5 +1,5 @@
 <template>
-	<ul v-if="photos.length" class="grid">
+	<ul class="grid">
 		<li v-for="{ id, count } in photos" :key="id">
 			<button type="button" :aria-label="count > 1 ? `Open photo, ${count} files` : 'Open photo'" @click="$emit('open', id)">
 				<PreviewImage :file-id="id" />
@@ -10,16 +10,10 @@
 			</button>
 		</li>
 	</ul>
-	<NcEmptyContent v-else name="No photos">
-		<template #icon>
-			<NcIconSvgWrapper :path="mdiImageOutline" />
-		</template>
-	</NcEmptyContent>
 </template>
 
 <script setup>
-import { mdiImageMultipleOutline, mdiImageOutline } from '@mdi/js'
-import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import { mdiImageMultipleOutline } from '@mdi/js'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import PreviewImage from './PreviewImage.vue'
 
@@ -32,9 +26,8 @@ defineEmits(['open'])
 
 <style scoped>
 .grid {
+	/* PhotoTimeline sets the columns */
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-	gap: 8px;
 }
 
 button {

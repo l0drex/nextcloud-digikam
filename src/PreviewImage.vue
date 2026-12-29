@@ -22,6 +22,8 @@ const SMALL = 256
 const LARGE = 1024
 /** Previews that exist already are faster than this, then the thumbnail is not needed */
 const PATIENCE = 150
+/** Images that are scrolled past quickly are not loaded */
+const SETTLE = 80
 /** Seconds until the next try if the server does not answer, for example during an update */
 const RETRY = [3, 10, 30]
 
@@ -148,7 +150,8 @@ onMounted(() => {
 	unwatch = watchVisibility(image.value, (isNear) => {
 		near = isNear
 		if (isNear) {
-			start()
+			clearTimeout(retryTimer)
+			retryTimer = setTimeout(start, SETTLE)
 		} else {
 			// Do not keep those in view waiting
 			stop()
