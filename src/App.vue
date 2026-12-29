@@ -7,20 +7,33 @@
 						<NcIconSvgWrapper :path="mdiImageMultipleOutline" />
 					</template>
 				</NcAppNavigationItem>
-				<NcAppNavigationItem name="People" href="#people" :active="view.type === 'people' || view.type === 'person'">
-					<template #icon>
-						<NcIconSvgWrapper :path="mdiAccountMultipleOutline" />
-					</template>
-					<template #counter>
-						<NcCounterBubble v-if="people.length" :count="people.length" />
-					</template>
-				</NcAppNavigationItem>
-				<template v-if="tags.length">
-					<NcAppNavigationCaption name="Tags" />
+				<NavigationSection id="people" name="People">
+					<NcAppNavigationItem name="All people" href="#people" :active="view.type === 'people'">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiAccountMultipleOutline" />
+						</template>
+						<template #counter>
+							<NcCounterBubble v-if="people.length" :count="people.length" />
+						</template>
+					</NcAppNavigationItem>
+					<NcAppNavigationItem
+						v-for="{ name, count } in people"
+						:key="`person-${name}`"
+						:name="displayName(name)"
+						:href="personHash(name)"
+						:active="view.type === 'person' && view.name === name">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiAccountOutline" />
+						</template>
+						<template #counter>
+							<NcCounterBubble :count="count" />
+						</template>
+					</NcAppNavigationItem>
+				</NavigationSection>
+				<NavigationSection v-if="tags.length" id="tags" name="Tags">
 					<TagItem v-for="tag in tags" :key="tag.path" :tag="tag" :current="view.type === 'tag' ? view.path : ''" />
-				</template>
-				<template v-for="section in labelSections" :key="section.kind">
-					<NcAppNavigationCaption :name="section.title" />
+				</NavigationSection>
+				<NavigationSection v-for="section in labelSections" :id="section.kind" :key="section.kind" :name="section.title">
 					<NcAppNavigationItem
 						v-for="{ value, name, count } in section.entries"
 						:key="`${section.kind}-${value}`"
@@ -35,7 +48,7 @@
 							<NcCounterBubble :count="count" />
 						</template>
 					</NcAppNavigationItem>
-				</template>
+				</NavigationSection>
 			</template>
 			<template #footer>
 				<ul class="footer">
@@ -96,11 +109,10 @@
 </template>
 
 <script setup>
-import { mdiAccountMultipleOutline, mdiArrowLeft, mdiCogOutline, mdiImageMultipleOutline, mdiImageOutline } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiAccountOutline, mdiArrowLeft, mdiCogOutline, mdiImageMultipleOutline, mdiImageOutline } from '@mdi/js'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
-import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcContent from '@nextcloud/vue/components/NcContent'
@@ -109,6 +121,7 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NavigationSection from './NavigationSection.vue'
 import PeopleGrid from './PeopleGrid.vue'
 import PersonContact from './PersonContact.vue'
 import PhotoTimeline from './PhotoTimeline.vue'
@@ -116,7 +129,7 @@ import PhotoViewer from './PhotoViewer.vue'
 import SettingsDialog from './SettingsDialog.vue'
 import TagItem from './TagItem.vue'
 import { getImages, getLabels, getPeople, getPhotosOfPerson, getPhotosWithLabel, getPhotosWithTag, getTags } from './api.js'
-import { COLORS, displayName, LABELS, tagTitle, tagTree } from './labels.js'
+import { COLORS, displayName, LABELS, personHash, tagTitle, tagTree } from './labels.js'
 
 // Shallow, so that load() can compare the objects themselves
 const view = shallowRef(parseHash())
