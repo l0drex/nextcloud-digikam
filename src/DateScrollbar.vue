@@ -2,7 +2,7 @@
 	<div
 		ref="track"
 		class="track"
-		:class="{ 'track--active': active, 'track--scrolling': dragging || scrolling }"
+		:class="{ 'track--active': active }"
 		role="scrollbar"
 		aria-label="Date"
 		aria-orientation="vertical"
@@ -140,14 +140,14 @@ onBeforeUnmount(() => {
 	position: absolute;
 	inset-block-start: 0;
 	inset-inline-end: 0;
-	fill: var(--color-primary-element);
+	fill: var(--color-background-darker);
 	opacity: 0;
 	transition: opacity 200ms;
 	pointer-events: none;
 }
 
-.track--scrolling .activity {
-	opacity: 0.25;
+.track--active .activity {
+	opacity: 1;
 }
 
 .activity:dir(rtl) {
