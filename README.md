@@ -78,6 +78,23 @@ settings of the Photos app if it has another name. People are shown either way.
 
 Memories only shows people while face recognition is on, so it cannot show them this way.
 
+### Contacts
+
+On the page of a person, **Link to a contact** connects them to one of your contacts. If the contact has no photo, it gets
+the latest face of the person. **Choose contact photo** uses another face, and also replaces a photo that the contact
+already had.
+
+**Link people to contacts with the same name** in the settings does this for everyone whose name is exactly the same as that
+of a single contact. It is off at first. New people and contacts are linked within an hour.
+
+- Links are personal, so every member of a group folder has their own. In an address book that is shared with you, the
+  photo changes for everyone who uses it.
+- The photo is set only once. It stays the same when newer photos are added, and if you remove it, it does not come back.
+- If you remove a link, the contact keeps its photo.
+- The latest face is the one on the photo that was taken last. That date comes from the Photos app. Without it, the date of
+  the file counts.
+- A person who gets a new name in digiKam has to be linked again.
+
 ### digiKam
 
 In the metadata settings, let digiKam write tags, labels and face tags **to the files**, not only to sidecars.
