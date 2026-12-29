@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ProPhoto\Service;
 
+use OCA\ProPhoto\Metadata\Exif;
 use OCA\ProPhoto\Metadata\JpegFile;
 use OCA\ProPhoto\Metadata\PhotoMetadata;
 use OCA\ProPhoto\Metadata\XmpDocument;
@@ -29,8 +30,9 @@ class PhotoFile {
 				fclose($stream);
 			}
 		}
-		$packet = $this->sidecar($file) ?? $this->embeddedPacket($file);
-		return $packet === null ? new PhotoMetadata() : (new XmpDocument($packet))->read();
+		$start = $this->start($file);
+		$packet = $this->sidecar($file) ?? $this->embeddedPacket($start);
+		return (new XmpDocument($packet))->read(1, (new Exif($start))->taken());
 	}
 
 	private function sidecar(File $file): ?string {
@@ -46,14 +48,17 @@ class PhotoFile {
 		return $sidecar instanceof File && $sidecar->getSize() <= self::MAX_SIDECAR ? $sidecar->getContent() : null;
 	}
 
-	/** RAW, PNG, WebP and others usually hold the packet as plain text near the start */
-	private function embeddedPacket(File $file): ?string {
+	private function start(File $file): string {
 		$stream = $this->open($file);
 		try {
-			$data = (string)stream_get_contents($stream, self::SCAN_BYTES);
+			return (string)stream_get_contents($stream, self::SCAN_BYTES);
 		} finally {
 			fclose($stream);
 		}
+	}
+
+	/** RAW, PNG, WebP and others usually hold the packet as plain text near the start */
+	private function embeddedPacket(string $data): ?string {
 		$start = strpos($data, '<x:xmpmeta');
 		$end = $start === false ? false : strpos($data, '</x:xmpmeta>', $start);
 		return $end === false ? null : substr($data, $start, $end + strlen('</x:xmpmeta>') - $start);

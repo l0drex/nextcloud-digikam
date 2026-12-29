@@ -15,6 +15,8 @@ final class XmpDocument {
 	private const MEDIAPRO = 'http://ns.iview-multimedia.com/mediapro/1.0/';
 	private const DC = 'http://purl.org/dc/elements/1.1/';
 	private const XMP = 'http://ns.adobe.com/xap/1.0/';
+	private const EXIF = 'http://ns.adobe.com/exif/1.0/';
+	private const PHOTOSHOP = 'http://ns.adobe.com/photoshop/1.0/';
 	private const MWG = 'http://www.metadataworkinggroup.com/schemas/regions/';
 	private const AREA = 'http://ns.adobe.com/xmp/sType/Area#';
 	private const DIM = 'http://ns.adobe.com/xap/1.0/sType/Dimensions#';
@@ -60,8 +62,19 @@ final class XmpDocument {
 		$this->rdf = $rdf;
 	}
 
-	public function read(int $orientation = 1): PhotoMetadata {
-		return new PhotoMetadata($this->tags(), $this->labels(), $this->faces(), $orientation);
+	/** @param int|null $taken from the EXIF data, which every camera writes, so it comes first */
+	public function read(int $orientation = 1, ?int $taken = null): PhotoMetadata {
+		return new PhotoMetadata($this->tags(), $this->labels(), $this->faces(), $orientation, $taken ?? $this->taken());
+	}
+
+	private function taken(): ?int {
+		foreach ([[self::EXIF, 'DateTimeOriginal'], [self::PHOTOSHOP, 'DateCreated'], [self::XMP, 'CreateDate']] as [$ns, $name]) {
+			$date = Exif::timestamp(trim((string)$this->getValue($ns, $name)));
+			if ($date !== null) {
+				return $date;
+			}
+		}
+		return null;
 	}
 
 	public static function leaf(string $path): string {

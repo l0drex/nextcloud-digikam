@@ -62,28 +62,16 @@ final class JpegFile {
 				break;
 			}
 		}
-		return (new XmpDocument($packet))->read($this->orientation());
+		$exif = $this->exif();
+		return (new XmpDocument($packet))->read($exif?->orientation() ?? 1, $exif?->taken());
 	}
 
-	private function orientation(): int {
+	private function exif(): ?Exif {
 		foreach ($this->segments as $segment) {
-			if ($segment['marker'] !== 0xE1 || !str_starts_with($segment['data'], "Exif\0\0")) {
-				continue;
+			if ($segment['marker'] === 0xE1 && str_starts_with($segment['data'], "Exif\0\0")) {
+				return new Exif(substr($segment['data'], 6));
 			}
-			$tiff = substr($segment['data'], 6);
-			$little = str_starts_with($tiff, 'II');
-			$short = static fn (int $at): int => strlen($tiff) >= $at + 2 ? unpack($little ? 'v' : 'n', $tiff, $at)[1] : 0;
-			$long = static fn (int $at): int => strlen($tiff) >= $at + 4 ? unpack($little ? 'V' : 'N', $tiff, $at)[1] : 0;
-			$ifd = $long(4);
-			for ($i = 0, $count = $short($ifd); $i < $count; $i++) {
-				$entry = $ifd + 2 + 12 * $i;
-				if ($short($entry) === 0x0112) {
-					$value = $short($entry + 8);
-					return $value >= 1 && $value <= 8 ? $value : 1;
-				}
-			}
-			return 1;
 		}
-		return 1;
+		return null;
 	}
 }
