@@ -66,7 +66,7 @@ final class JpegFile {
 		return (new XmpDocument($packet))->read($exif?->orientation() ?? 1, $exif);
 	}
 
-	private function exif(): ?Exif {
+	public function exif(): ?Exif {
 		foreach ($this->segments as $segment) {
 			if ($segment['marker'] === 0xE1 && str_starts_with($segment['data'], "Exif\0\0")) {
 				return new Exif(substr($segment['data'], 6));

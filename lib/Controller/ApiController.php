@@ -8,6 +8,7 @@ use OCA\ProPhoto\AppInfo\Application;
 use OCA\ProPhoto\BackgroundJob\CrawlUserJob;
 use OCA\ProPhoto\Service\AddressBooks;
 use OCA\ProPhoto\Service\ContactLinks;
+use OCA\ProPhoto\Service\EmbeddedThumbnail;
 use OCA\ProPhoto\Service\Favorites;
 use OCA\ProPhoto\Service\LibraryService;
 use OCA\ProPhoto\Service\PhotosBridge;
@@ -17,11 +18,15 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\AppFramework\Http\Response;
 use OCP\BackgroundJob\IJobList;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
+use OCP\Files\Storage\ISharedStorage;
 use OCP\IRequest;
 use Psr\Log\LoggerInterface;
 
@@ -36,6 +41,7 @@ class ApiController extends Controller {
 		private Favorites $favorites,
 		private ContactLinks $contacts,
 		private AddressBooks $books,
+		private EmbeddedThumbnail $thumbnails,
 		private IRootFolder $root,
 		private IJobList $jobs,
 		private LoggerInterface $logger,
@@ -186,6 +192,31 @@ class ApiController extends Controller {
 	public function photo(int $fileId): JSONResponse {
 		$photo = $this->library->photo($this->userId, $fileId);
 		return $photo === null ? new JSONResponse([], Http::STATUS_NOT_FOUND) : new JSONResponse($photo);
+	}
+
+	/** The small picture inside the photo, no content if there is none. Pages show it as an image, so without a token. */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/api/photos/{fileId}/thumbnail', requirements: ['fileId' => '\d+'])]
+	public function thumbnail(int $fileId, bool $large = false): Response {
+		$file = $this->library->file($this->userId, $fileId);
+		if ($file === null || !$file->isReadable()) {
+			return new JSONResponse([], Http::STATUS_NOT_FOUND);
+		}
+		// The same rule as for Nextcloud's previews
+		$storage = $file->getStorage();
+		if ($storage->instanceOfStorage(ISharedStorage::class)) {
+			/** @var ISharedStorage $storage */
+			if (!$storage->getShare()->canSeeContent()) {
+				return new JSONResponse([], Http::STATUS_FORBIDDEN);
+			}
+		}
+		$jpeg = $this->thumbnails->jpeg($file, $large);
+		$response = $jpeg === null
+			? new Response(Http::STATUS_NO_CONTENT)
+			: new DataDisplayResponse($jpeg, Http::STATUS_OK, ['Content-Type' => 'image/jpeg']);
+		$response->cacheFor(3600 * 24, false, true);
+		return $response;
 	}
 
 	private function error(string $message, int $status = Http::STATUS_BAD_REQUEST): JSONResponse {

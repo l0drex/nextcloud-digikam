@@ -8,10 +8,14 @@ namespace OCA\ProPhoto\Metadata;
 final class Exif {
 	private const MAKE = 0x010F;
 	private const MODEL = 0x0110;
+	private const JPEG_START = 0x0201;
+	private const JPEG_LENGTH = 0x0202;
 	private const ORIENTATION = 0x0112;
 	private const EXIF_IFD = 0x8769;
 	private const DATE_TIME_ORIGINAL = 0x9003;
 	private const DATE_TIME_DIGITIZED = 0x9004;
+	private const WIDTH = 0xA002;
+	private const HEIGHT = 0xA003;
 	private const LENS_MODEL = 0xA434;
 
 	private readonly bool $little;
@@ -24,7 +28,7 @@ final class Exif {
 	}
 
 	public function orientation(): int {
-		$entry = $this->entries($this->long(4))[self::ORIENTATION] ?? null;
+		$entry = $this->isTiff() ? $this->entries($this->long(4))[self::ORIENTATION] ?? null : null;
 		$value = $entry === null ? 1 : $this->short($entry + 8);
 		return $value >= 1 && $value <= 8 ? $value : 1;
 	}
@@ -39,6 +43,38 @@ final class Exif {
 			}
 		}
 		return null;
+	}
+
+	/** @return list<string> the small JPEG pictures stored with the photo, the smallest first */
+	public function images(): array {
+		$result = [];
+		$ifd = $this->isTiff() ? $this->long(4) : 0;
+		// The first directory describes the photo, the second one its thumbnail
+		for ($i = 0; $i < 2 && $ifd !== 0; $i++) {
+			$entries = $this->entries($ifd);
+			if (isset($entries[self::JPEG_START], $entries[self::JPEG_LENGTH])) {
+				$length = $this->long($entries[self::JPEG_LENGTH] + 8);
+				$jpeg = substr($this->tiff, $this->long($entries[self::JPEG_START] + 8), $length);
+				if (strlen($jpeg) === $length && str_starts_with($jpeg, "\xFF\xD8")) {
+					$result[] = $jpeg;
+				}
+			}
+			$ifd = $this->long($ifd + 2 + 12 * $this->short($ifd));
+		}
+		usort($result, static fn (string $a, string $b): int => strlen($a) <=> strlen($b));
+		return $result;
+	}
+
+	/** @return array{0: int, 1: int}|null width and height of the photo, before it is turned upright */
+	public function size(): ?array {
+		$entries = $this->details();
+		$size = [];
+		foreach ([self::WIDTH, self::HEIGHT] as $tag) {
+			$at = $entries[$tag] ?? null;
+			// Type 3 is a short number
+			$size[] = $at === null ? 0 : ($this->short($at + 2) === 3 ? $this->short($at + 8) : $this->long($at + 8));
+		}
+		return $size[0] > 0 && $size[1] > 0 ? $size : null;
 	}
 
 	/** Maker and model of the camera */

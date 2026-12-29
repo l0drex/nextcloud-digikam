@@ -7,6 +7,7 @@ namespace OCA\ProPhoto\Service;
 use OCA\ProPhoto\Metadata\Exif;
 use OCA\ProPhoto\Metadata\JpegFile;
 use OCA\ProPhoto\Metadata\PhotoMetadata;
+use OCA\ProPhoto\Metadata\UnsupportedException;
 use OCA\ProPhoto\Metadata\XmpDocument;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -32,7 +33,23 @@ class PhotoFile {
 		}
 		$start = $this->start($file);
 		$packet = $this->sidecar($file) ?? $this->embeddedPacket($start);
-		return (new XmpDocument($packet))->read(1, new Exif($start));
+		$exif = new Exif($start);
+		return (new XmpDocument($packet))->read($exif->orientation(), $exif);
+	}
+
+	/** Null if the file has no EXIF data or is damaged */
+	public function exif(File $file): ?Exif {
+		if ($file->getMimeType() !== 'image/jpeg') {
+			return new Exif($this->start($file));
+		}
+		$stream = $this->open($file);
+		try {
+			return JpegFile::parse($stream)->exif();
+		} catch (UnsupportedException) {
+			return null;
+		} finally {
+			fclose($stream);
+		}
 	}
 
 	private function sidecar(File $file): ?string {
