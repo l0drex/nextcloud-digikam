@@ -82,7 +82,7 @@
 			</div>
 		</NcAppContent>
 
-		<PhotoViewer v-if="openPhoto !== null" :file-id="openPhoto" @close="openPhoto = null" />
+		<PhotoViewer v-if="openPhoto !== null" :file-id="openPhoto" :file-ids="fileIds" @open="openPhoto = $event" @close="openPhoto = null" />
 		<SettingsDialog v-model:open="settingsOpen" />
 	</NcContent>
 </template>
@@ -122,6 +122,9 @@ const loading = ref(true)
 const error = ref('')
 const openPhoto = ref(null)
 const settingsOpen = ref(false)
+
+/** The photos to step through in the viewer */
+const fileIds = computed(() => photos.value.flatMap((entry) => entry.photos ?? [entry]).map(({ id }) => id))
 
 const title = computed(() => ({
 	images: () => 'All images',

@@ -1,98 +1,132 @@
 <template>
-	<NcModal label-id="pph-photo-name" size="full" @close="$emit('close')">
-		<div class="layout" :class="{ 'layout--details': photo }">
-			<div class="viewer">
+	<NcModal class="photo-viewer" label-id="pph-photo-name" size="full" disable-swipe @close="$emit('close')">
+		<div class="layout" :class="{ 'layout--collapsed': collapsed }">
+			<div class="main" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
+				<PhotoStage
+					:file-id="current"
+					:name="photo?.name ?? ''"
+					:faces="photo?.fileId === current ? photo.faces : []"
+					:neighbors="neighbors" />
+				<NcNoteCard v-if="failed" class="failed" type="error" text="This photo is not available." />
+				<NcButton v-if="previous !== undefined" class="previous" aria-label="Previous photo" @click="$emit('open', previous)">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiChevronLeft" />
+					</template>
+				</NcButton>
+				<NcButton v-if="next !== undefined" class="next" aria-label="Next photo" @click="$emit('open', next)">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiChevronRight" />
+					</template>
+				</NcButton>
+			</div>
+			<NcButton
+				class="toggle"
+				:aria-label="collapsed ? 'Show details' : 'Hide details'"
+				:title="collapsed ? 'Show details' : 'Hide details'"
+				:aria-expanded="collapsed ? 'false' : 'true'"
+				aria-controls="pph-photo-details"
+				@click="toggle">
+				<template #icon>
+					<NcIconSvgWrapper :path="collapsed ? mdiInformationOutline : mdiChevronDoubleRight" />
+				</template>
+			</NcButton>
+			<aside v-show="!collapsed" id="pph-photo-details" aria-label="Details">
 				<h2 id="pph-photo-name">
 					{{ photo?.name ?? 'Photo' }}
 				</h2>
-				<NcNoteCard v-if="failed" type="error" text="This photo is not available." />
-				<NcLoadingIcon v-else-if="!photo" :size="48" />
-				<template v-else>
-					<div class="stage">
-						<img :src="previewUrl(photo.fileId, 2048)" :alt="photo.name">
-						<span
-							v-for="face in photo.faces.filter(({ w }) => w > 0)"
-							:key="face.id"
-							class="box"
-							:title="displayName(face.name)"
-							:style="{ left: percent(face.x), top: percent(face.y), width: percent(face.w), height: percent(face.h) }">
-							<span>{{ displayName(face.name) }}</span>
-						</span>
-					</div>
-					<div v-if="photo.tags.length" class="row">
-						<NcButton v-for="path in photo.tags" :key="path" :href="tagHash(path)" @click="$emit('close')">
-							<template #icon>
-								<NcIconSvgWrapper :path="mdiTagOutline" />
-							</template>
-							{{ tagTitle(path) }}
-						</NcButton>
-					</div>
-					<div class="row">
-						<span v-for="label in labels" :key="label">{{ label }}</span>
-						<NcButton :href="fileUrl(photo.fileId)" variant="tertiary">
-							Show in Files
-						</NcButton>
-					</div>
+				<template v-if="photo">
+					<section v-if="photo.faces.length">
+						<h3>People</h3>
+						<ul class="faces">
+							<li v-for="face in photo.faces" :key="face.id">
+								<a :href="personHash(face.name)" @click="$emit('close')">
+									<FaceCrop :face="face" />
+									<span>{{ displayName(face.name) }}</span>
+								</a>
+							</li>
+						</ul>
+					</section>
+					<section>
+						<h3>{{ photo.taken === null ? 'File changed' : 'Date taken' }}</h3>
+						<p>{{ date }}</p>
+					</section>
+					<section v-if="photo.camera">
+						<h3>Camera</h3>
+						<p>{{ photo.camera }}</p>
+					</section>
+					<section v-if="photo.lens">
+						<h3>Lens</h3>
+						<p>{{ photo.lens }}</p>
+					</section>
+					<section v-for="{ title, value } in labels" :key="title">
+						<h3>{{ title }}</h3>
+						<p>{{ value }}</p>
+					</section>
+					<section v-if="photo.tags.length">
+						<h3>Tags</h3>
+						<div class="tags">
+							<NcButton v-for="path in photo.tags" :key="path" :href="tagHash(path)" @click="$emit('close')">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiTagOutline" />
+								</template>
+								{{ tagTitle(path) }}
+							</NcButton>
+						</div>
+					</section>
+					<section v-if="photo.group.length > 1">
+						<h3>Files with this name</h3>
+						<ul class="files">
+							<li v-for="{ id, name } in photo.group" :key="id">
+								<button type="button" :aria-current="id === current ? 'true' : undefined" @click="current = id">
+									<span class="file"><PreviewImage :file-id="id" /></span>
+									<span>{{ name }}</span>
+								</button>
+							</li>
+						</ul>
+					</section>
 				</template>
-			</div>
-			<aside v-if="photo" aria-label="Details">
-				<section v-if="photo.faces.length">
-					<h3>People</h3>
-					<ul class="faces">
-						<li v-for="face in photo.faces" :key="face.id">
-							<a :href="personHash(face.name)" @click="$emit('close')">
-								<FaceCrop :face="face" />
-								<span>{{ displayName(face.name) }}</span>
-							</a>
-						</li>
-					</ul>
-				</section>
-				<section>
-					<h3>{{ photo.taken === null ? 'File changed' : 'Date taken' }}</h3>
-					<p>{{ date }}</p>
-				</section>
-				<section v-if="photo.camera">
-					<h3>Camera</h3>
-					<p>{{ photo.camera }}</p>
-				</section>
-				<section v-if="photo.lens">
-					<h3>Lens</h3>
-					<p>{{ photo.lens }}</p>
-				</section>
-				<section v-if="photo.group.length > 1">
-					<h3>Files with this name</h3>
-					<ul class="files">
-						<li v-for="{ id, name } in photo.group" :key="id">
-							<button type="button" :aria-current="id === photo.fileId ? 'true' : undefined" @click="load(id)">
-								<img :src="previewUrl(id, 256)" alt="">
-								<span>{{ name }}</span>
-							</button>
-						</li>
-					</ul>
-				</section>
 			</aside>
 		</div>
 	</NcModal>
 </template>
 
 <script setup>
-import { mdiTagOutline } from '@mdi/js'
+import { mdiChevronDoubleRight, mdiChevronLeft, mdiChevronRight, mdiInformationOutline, mdiTagOutline } from '@mdi/js'
 import { getCanonicalLocale } from '@nextcloud/l10n'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcModal from '@nextcloud/vue/components/NcModal'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import FaceCrop from './FaceCrop.vue'
-import { fileUrl, getPhoto, previewUrl } from './api.js'
+import PhotoStage from './PhotoStage.vue'
+import PreviewImage from './PreviewImage.vue'
+import { getPhoto } from './api.js'
 import { displayName, LABELS, personHash, tagHash, tagTitle } from './labels.js'
 
-const props = defineProps({ fileId: { type: Number, required: true } })
-defineEmits(['close'])
+const COLLAPSED = 'prophoto-details-collapsed'
 
+const props = defineProps({
+	fileId: { type: Number, required: true },
+	/** Ids of all photos to step through, in order */
+	fileIds: { type: Array, required: true },
+})
+const emit = defineEmits(['close', 'open'])
+
+/** The file that is shown, which can be another one with the same name */
+const current = ref(props.fileId)
 const photo = ref(null)
 const failed = ref(false)
+const collapsed = ref(localStorage.getItem(COLLAPSED) === 'true')
+
+const index = computed(() => props.fileIds.indexOf(props.fileId))
+const previous = computed(() => props.fileIds[index.value - 1])
+const next = computed(() => index.value < 0 ? undefined : props.fileIds[index.value + 1])
+const neighbors = computed(() => [next.value, previous.value].filter((id) => id !== undefined))
+
+const labels = computed(() => Object.entries(LABELS)
+	.filter(([kind]) => photo.value.labels[kind])
+	.map(([kind, { title, values }]) => ({ title, value: values[photo.value.labels[kind]] })))
 const date = computed(() => {
 	const { taken, changed } = photo.value
 	return new Date((taken ?? changed) * 1000).toLocaleString(getCanonicalLocale(), {
@@ -102,55 +136,148 @@ const date = computed(() => {
 		timeZone: taken === null ? undefined : 'UTC',
 	})
 })
-const percent = (share) => share * 100 + '%'
-const labels = computed(() => Object.entries(LABELS)
-	.filter(([kind]) => photo.value.labels[kind])
-	.map(([kind, { title, values }]) => `${title}: ${values[photo.value.labels[kind]]}`))
 
-let latest
-async function load(id) {
-	latest = id
-	try {
-		const loaded = await getPhoto(id)
-		// Another one may have been chosen in the meantime
-		if (latest === id) {
-			photo.value = loaded
-			failed.value = false
-		}
-	} catch {
-		if (latest === id) {
-			failed.value = true
-		}
+function toggle() {
+	collapsed.value = !collapsed.value
+	localStorage.setItem(COLLAPSED, collapsed.value)
+}
+
+function step(fileId) {
+	if (fileId !== undefined) {
+		emit('open', fileId)
 	}
 }
 
-onMounted(() => load(props.fileId))
+function onKey(event) {
+	if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+		return
+	}
+	if (event.key === 'ArrowLeft') {
+		step(previous.value)
+	} else if (event.key === 'ArrowRight') {
+		step(next.value)
+	}
+}
+
+let touch = null
+function onTouchStart({ touches }) {
+	touch = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY } : null
+}
+function onTouchEnd({ changedTouches: [end] }) {
+	if (!touch) {
+		return
+	}
+	const x = end.clientX - touch.x
+	const y = end.clientY - touch.y
+	touch = null
+	if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) {
+		step(x > 0 ? previous.value : next.value)
+	}
+}
+
+watch(() => props.fileId, (fileId) => { current.value = fileId })
+watch(current, async (fileId) => {
+	failed.value = false
+	try {
+		const loaded = await getPhoto(fileId)
+		// Another one may have been opened in the meantime
+		if (current.value === fileId) {
+			photo.value = loaded
+		}
+	} catch {
+		if (current.value === fileId) {
+			failed.value = true
+		}
+	}
+}, { immediate: true })
+
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <style scoped>
-.layout--details {
+.layout {
+	position: relative;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 260px;
-	min-height: 100%;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr) 280px;
+	height: 100%;
+}
+
+.layout--collapsed {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.main {
+	position: relative;
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.previous,
+.next {
+	position: absolute;
+	inset-block-start: calc(50% - var(--default-clickable-area) / 2);
+	opacity: 0;
+	transition: opacity 100ms;
+}
+
+.previous {
+	left: 8px;
+}
+
+.next {
+	right: 8px;
+}
+
+.main:hover > .previous,
+.main:hover > .next,
+.previous:focus-visible,
+.next:focus-visible {
+	opacity: 1;
+}
+
+.failed {
+	position: absolute;
+	inset-block-start: 8px;
+	inset-inline: 16px;
+}
+
+/* Next to the button that closes the dialog */
+.toggle {
+	position: absolute;
+	z-index: 1;
+	inset-block-start: 4px;
+	inset-inline-end: calc(var(--default-clickable-area) + 12px);
+}
+
+/* It can be on top of the photo */
+.photo-viewer :deep(.modal-container__close) {
+	background: var(--color-main-background);
 }
 
 aside {
 	display: grid;
 	align-content: start;
 	gap: 16px;
-	/* Room for the button that closes the dialog */
-	padding: var(--default-clickable-area) 16px 16px;
+	overflow: auto;
+	padding: calc(var(--default-clickable-area) + 12px) 16px 16px;
 	border-inline-start: 1px solid var(--color-border);
 }
 
-aside h3 {
-	margin: 0 0 4px;
-	font-size: 16px;
-}
-
-aside p {
+h2,
+h3,
+p {
 	margin: 0;
 	overflow-wrap: anywhere;
+}
+
+h2 {
+	font-size: 18px;
+}
+
+h3 {
+	margin-block-end: 4px;
+	font-size: 16px;
 }
 
 .faces {
@@ -166,13 +293,19 @@ aside p {
 	overflow-wrap: anywhere;
 }
 
+.tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
 .files {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
 	gap: 8px;
 }
 
-aside button {
+.files button {
 	display: grid;
 	gap: 4px;
 	width: 100%;
@@ -187,26 +320,34 @@ aside button {
 	white-space: normal;
 }
 
-aside button:hover {
+.files button:hover {
 	background: var(--color-background-hover);
 }
 
-aside button[aria-current] {
+.files button[aria-current] {
 	border-color: var(--color-primary-element);
 }
 
-aside img {
-	width: 100%;
+.file {
+	display: block;
+	overflow: hidden;
 	aspect-ratio: 4 / 3;
 	border-radius: var(--border-radius);
-	object-fit: contain;
 	background: var(--color-background-dark);
 }
 
+.file img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+/* There is no hovering on touch screens, but swiping works */
 @media (max-width: 700px) {
-	.layout--details {
-		grid-template-columns: minmax(0, 1fr);
-		min-height: 0;
+	.layout:not(.layout--collapsed) {
+		grid-template: 65vh auto / minmax(0, 1fr);
+		height: auto;
 	}
 
 	aside {
@@ -214,61 +355,5 @@ aside img {
 		border-block-start: 1px solid var(--color-border);
 		border-inline-start: 0;
 	}
-}
-
-.viewer {
-	display: grid;
-	align-content: start;
-	gap: 12px;
-	padding: 16px;
-}
-
-h2 {
-	margin: 0;
-	/* Room for the button that closes the dialog */
-	padding-inline-end: var(--default-clickable-area);
-	font-size: 20px;
-	overflow-wrap: anywhere;
-}
-
-.stage {
-	position: relative;
-	width: fit-content;
-	margin: auto;
-}
-
-.stage img {
-	display: block;
-	max-width: 100%;
-	max-height: 60vh;
-}
-
-.box {
-	position: absolute;
-	border: 2px solid #fff;
-	border-radius: 4px;
-	box-shadow: 0 0 0 1px #000;
-}
-
-.box > span {
-	position: absolute;
-	top: 100%;
-	inset-inline-start: 0;
-	padding: 0 4px;
-	background: rgb(0 0 0 / 70%);
-	color: #fff;
-	white-space: nowrap;
-	opacity: 0;
-}
-
-.box:hover > span {
-	opacity: 1;
-}
-
-.row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px 16px;
 }
 </style>
