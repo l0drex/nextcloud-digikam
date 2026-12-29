@@ -40,6 +40,20 @@
 					@update:model-value="save({ favorites: $event })" />
 			</NcFormBox>
 		</NcAppSettingsSection>
+		<NcAppSettingsSection id="contacts" name="Contacts">
+			<template #icon>
+				<NcIconSvgWrapper :path="mdiCardAccountDetailsOutline" />
+			</template>
+			<NcFormBox v-if="settings">
+				<NcFormBoxSwitch
+					:model-value="settings.contacts"
+					label="Link people to contacts with the same name"
+					description="Only for you. You can also link a contact on the page of a person."
+					:disabled="saving"
+					@update:model-value="save({ contacts: $event })" />
+			</NcFormBox>
+			<p>A linked contact without a photo gets the latest face of the person. Photos that contacts already have are only replaced if you choose a face yourself.</p>
+		</NcAppSettingsSection>
 		<NcAppSettingsSection id="sync" name="Sync">
 			<template #icon>
 				<NcIconSvgWrapper :path="mdiSync" />
@@ -61,7 +75,7 @@
 </template>
 
 <script setup>
-import { mdiFolderOpenOutline, mdiFolderOutline, mdiImageMultipleOutline, mdiSync, mdiSyncOff } from '@mdi/js'
+import { mdiCardAccountDetailsOutline, mdiFolderOpenOutline, mdiFolderOutline, mdiImageMultipleOutline, mdiSync, mdiSyncOff } from '@mdi/js'
 import { ref, watch } from 'vue'
 import NcAppSettingsDialog from '@nextcloud/vue/components/NcAppSettingsDialog'
 import NcAppSettingsSection from '@nextcloud/vue/components/NcAppSettingsSection'
@@ -98,9 +112,9 @@ async function run(action) {
 }
 
 const save = (changes) => run(async () => {
-	const { folder, photosApp, favorites } = { ...settings.value, ...changes }
+	const { folder, photosApp, favorites, contacts } = { ...settings.value, ...changes }
 	const changed = folder !== settings.value.folder
-	settings.value = await saveSettings(folder, photosApp, favorites)
+	settings.value = await saveSettings(folder, photosApp, favorites, contacts)
 	scheduled.value = changed && folder !== ''
 })
 

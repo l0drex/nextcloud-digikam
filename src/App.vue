@@ -61,7 +61,10 @@
 				<NcNoteCard v-if="error" type="error" :text="error" />
 				<NcLoadingIcon v-else-if="loading" :size="48" />
 				<ImageFolders v-else-if="view.type === 'images' && photos.length" :folders="photos" @open="openPhoto = $event" />
-				<PhotoGrid v-else-if="view.type !== 'people'" :file-ids="photos" @open="openPhoto = $event" />
+				<template v-else-if="view.type !== 'people'">
+					<PersonContact v-if="view.type === 'person' && view.name" :key="view.name" :name="view.name" />
+					<PhotoGrid :file-ids="photos" @open="openPhoto = $event" />
+				</template>
 				<PeopleGrid v-else-if="people.length" :people="people" />
 				<NcEmptyContent
 					v-else
@@ -100,6 +103,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import ImageFolders from './ImageFolders.vue'
 import PeopleGrid from './PeopleGrid.vue'
+import PersonContact from './PersonContact.vue'
 import PhotoGrid from './PhotoGrid.vue'
 import PhotoViewer from './PhotoViewer.vue'
 import SettingsDialog from './SettingsDialog.vue'
