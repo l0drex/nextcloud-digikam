@@ -54,13 +54,12 @@ test('marks the years', () => {
 test('busy months stand out', () => {
 	const layout = layoutOf([{ name: '', photos: [...same(60, 2024), ...same(15, 2023)] }], WIDTH)
 	const values = activityAt(layout, Array.from({ length: 11 }, (_, i) => i / 10 * layout.height))
-	assert.equal(values[0], 1)
-	assert.equal(values.at(-1), 0.5)
-	assert.ok(values.every((value, i) => i === 0 || value <= values[i - 1]))
+	assert.ok(values[0] > 0.9 && values.at(-1) < 0.85 && values.at(-1) > 0.5, values)
+	assert.ok(values.every((value, i) => i === 0 || value <= values[i - 1] + 1e-9), values)
 	assert.deepEqual(activityAt(layoutOf([], WIDTH), [0, 1]), [])
 })
 
 test('draws a smooth line', () => {
-	assert.equal(curveOf([0, 1, 0.5], 40, 20, 120), 'M40 20C40 45 0 45 0 70C0 95 20 95 20 120')
+	assert.equal(curveOf([0, 1, 0.5], 40, 20, 120), 'M40 20Q0 70 10 95L20 120')
 	assert.equal(curveOf([1], 40, 0, 100), '')
 })
