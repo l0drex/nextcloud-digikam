@@ -159,7 +159,8 @@ class LibraryService {
 	 * All synced images, also those without tags, labels and faces.
 	 *
 	 * @return list<array{path: string, photos: list<array{id: int, count: int}>}> the folders that
-	 *     directly contain images, see grouped(). Folders and images are sorted by date, latest first.
+	 *     directly contain images, see grouped(). Folders with the latest images come first,
+	 *     the images in them start with the earliest one.
 	 */
 	public function images(string $userId): array {
 		$synced = $this->store->etags();
@@ -181,7 +182,7 @@ class LibraryService {
 			$folders[$paths[$photo['id']]][] = $photo;
 		}
 		return array_map(
-			static fn (int|string $path, array $photos): array => ['path' => (string)$path, 'photos' => $photos],
+			static fn (int|string $path, array $photos): array => ['path' => (string)$path, 'photos' => array_reverse($photos)],
 			array_keys($folders),
 			$folders,
 		);

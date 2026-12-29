@@ -223,7 +223,7 @@ request(BOB, 'PUT', dav(BOB, 'Trip/Day%203/newest.jpg'), dated('2022:06:01 10:00
 put(BOB, 'Trip/notes.txt', b'no image')
 sync()
 folders = {f['path']: [p['id'] for p in f['photos']] for f in api(READER, 'GET', '/images')[1]}
-check('images are grouped by the folder they are in', folders.get(FOLDER + '/Trip/Day 2') == [SUB['Trip/Day 2/new.jpg'], SUB['Trip/Day 2/p10.jpg'], SUB['Trip/Day 2/p9.jpg']] and file_id in folders[FOLDER], folders)
+check('images are grouped by the folder they are in, the earliest first', folders.get(FOLDER + '/Trip/Day 2') == [SUB['Trip/Day 2/p9.jpg'], SUB['Trip/Day 2/p10.jpg'], SUB['Trip/Day 2/new.jpg']] and file_id in folders[FOLDER], folders)
 check('folders with the latest images come first, those without images are left out', sorted(list(folders)[:2]) == [FOLDER, FOLDER + '/Trip/Day 10'] and list(folders)[2:] == [FOLDER + f'/Trip/Day {n}' for n in (3, 2, 1)], list(folders))
 check('outsiders see no images', api(EVE, 'GET', '/images')[1] == [])
 
@@ -234,7 +234,7 @@ PAIR = {n: put(BOB, 'Pairs/' + n, data)[1] for n, data in (
 put(BOB, 'x1.jpg', SCAN)
 sync()
 pairs = next(f['photos'] for f in api(READER, 'GET', '/images')[1] if f['path'] == FOLDER + '/Pairs')
-check('files with the same name are one photo, the JPEG is shown', {p['id']: p['count'] for p in pairs} == {PAIR['X1.jpg']: 3, PAIR['x10.ARW']: 1, PAIR['x2.jpg']: 1} and pairs[-1]['id'] == PAIR['x2.jpg'], (pairs, PAIR))
+check('files with the same name are one photo, the JPEG is shown', {p['id']: p['count'] for p in pairs} == {PAIR['X1.jpg']: 3, PAIR['x10.ARW']: 1, PAIR['x2.jpg']: 1} and pairs[0]['id'] == PAIR['x2.jpg'], (pairs, PAIR))
 group = api(READER, 'GET', f"/photos/{PAIR['x1.ARW']}")[1]['group']
 check('a photo knows the others with its name, RAW comes last', [g['id'] for g in group] == [PAIR['X1.jpg'], PAIR['x1.png'], PAIR['x1.ARW']], group)
 make = XMP.replace('xmp:Rating=', 'xmp:CreateDate="2023-05-06T07:08:09+02:00" xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:aux="http://ns.adobe.com/exif/1.0/aux/" tiff:Make="Canon" tiff:Model="Canon EOS 5D" aux:Lens="EF50mm" xmp:Rating=')

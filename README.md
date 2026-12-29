@@ -13,7 +13,7 @@ recognition. Other apps are optional: with Recognize, people also appear in the 
 | Confirmed faces and the tags digiKam creates for them | People section in this app |
 
 **All images** shows every image in the photo folder, grouped by the folder it is in, also without anything from digiKam.
-Folders with the latest photos come first, and the latest photos in them. This uses the date a photo was taken, or the date of the file if it has none.
+Folders with the latest photos come first, and the photos in each folder start with the earliest one. This uses the date a photo was taken, or the date of the file if it has none.
 
 Files with the same name in the same folder, such as `DSC1.jpg` and `DSC1.arw`, are shown as one photo with the number of
 files. The JPEG is preferred, and RAW is only shown if there is no other image. Open the photo to see all its files in the
