@@ -227,6 +227,21 @@ check('images are grouped by the folder they are in, the earliest first', folder
 check('folders with the latest images come first, those without images are left out', sorted(list(folders)[:2]) == [FOLDER, FOLDER + '/Trip/Day 10'] and list(folders)[2:] == [FOLDER + f'/Trip/Day {n}' for n in (3, 2, 1)], list(folders))
 check('outsiders see no images', api(EVE, 'GET', '/images')[1] == [])
 
+# ---- thumbnails inside the photos
+def thumbnail(user, file_id):
+    status, data, headers = request(user, 'GET', f'/index.php/apps/prophoto/api/photos/{file_id}/thumbnail', headers={'Accept': '*/*'})
+    return status, data
+
+
+tiff = b'II*\0' + struct.pack('<IHHHIIHHIII', 8, 2, 0x0201, 4, 1, 38, 0x0202, 4, 1, len(SCAN), 0) + SCAN
+exif = b'Exif\0\0' + tiff
+_, with_thumbnail = put(BOB, 'thumbnail.jpg', SCAN[:2] + b'\xff\xe1' + struct.pack('>H', len(exif) + 2) + exif + SCAN[2:])
+_, raw = put(BOB, 'thumbnail.ARW', tiff)
+check('the thumbnail inside a photo', thumbnail(READER, with_thumbnail) == (200, SCAN), thumbnail(READER, with_thumbnail))
+check('the thumbnail inside a RAW file', thumbnail(READER, raw) == (200, SCAN), thumbnail(READER, raw))
+check('a photo without a thumbnail', thumbnail(READER, file_id) == (204, b''), thumbnail(READER, file_id))
+check('outsiders cannot see thumbnails', thumbnail(EVE, with_thumbnail)[0] == 404)
+
 # ---- files with the same name
 request(BOB, 'MKCOL', dav(BOB, 'Pairs'))
 PAIR = {n: put(BOB, 'Pairs/' + n, data)[1] for n, data in (
