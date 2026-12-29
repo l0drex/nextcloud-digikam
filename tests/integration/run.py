@@ -261,6 +261,102 @@ api(BOB, 'PUT', '/settings', {'folder': '', 'favorites': False})
 sync()
 check('turning it off keeps only the own favorites', favorites(BOB) == ['s3.jpg'], favorites(BOB))
 
+# ---- contacts
+def picture(red, green, blue):
+    """JPEG of one color"""
+    SHELL.stdin.write(f"php -r '$i=imagecreatetruecolor(400,300);imagefill($i,0,0,{red << 16 | green << 8 | blue});ob_start();imagejpeg($i);echo base64_encode(ob_get_clean());'; echo\n")
+    SHELL.stdin.flush()
+    return base64.b64decode(SHELL.stdout.readline())
+
+
+def color(jpeg_data):
+    """'red', 'green' or 'blue', whatever a JPEG has most of, with its size"""
+    SHELL.stdin.write(f"php -r '$i=imagecreatefromstring(base64_decode(\"{base64.b64encode(jpeg_data).decode()}\"));$c=imagecolorat($i,1,1);$c=[\"red\"=>$c>>16&255,\"green\"=>$c>>8&255,\"blue\"=>$c&255];echo array_search(max($c),$c),\" \",imagesx($i),\"x\",imagesy($i);'; echo\n")
+    SHELL.stdin.flush()
+    return SHELL.stdout.readline().strip()
+
+
+def card(user, uid, method='GET', text=None, query=''):
+    path = f'/remote.php/dav/addressbooks/users/{user}/contacts/{uid}.vcf{query}'
+    status, data, headers = request(user, method, path, text and text.encode(), {'Content-Type': 'text/vcard', 'Accept': '*/*'})
+    return data if method == 'GET' and status == 200 else status
+
+
+def vcard(uid, name, version='3.0', more=''):
+    return f'BEGIN:VCARD\r\nVERSION:{version}\r\nUID:{uid}\r\nFN:{name}\r\nN:{name};;;;\r\nTEL:+49 1\r\n{more}END:VCARD\r\n'
+
+
+def contact_photo(user, uid):
+    data = card(user, uid, query='?photo')
+    return color(data) if isinstance(data, bytes) and data else None
+
+
+def contact_photos(user, *uids):
+    return [contact_photo(user, uid) for uid in uids]
+
+
+def person_path(name, sub=''):
+    return f'/people/contact{sub}?name=' + urllib.request.quote(name)
+
+
+GINA, HUGO, IDA, JAN = (n + RUN for n in ('Gina', 'Hugo', 'Ida', 'Jan'))
+def with_xmp(image, name):
+    payload = b'http://ns.adobe.com/xap/1.0/\0' + XMP.replace('Alice', name).encode()
+    return image[:2] + b'\xff\xe1' + struct.pack('>H', len(payload) + 2) + payload + image[2:]
+
+
+# Uploaded in another order than they were taken in, which the Photos app reads from the name
+RED, GREEN, BLUE = picture(220, 0, 0), picture(0, 220, 0), picture(0, 0, 220)
+for person in (GINA, HUGO, IDA, JAN):
+    for name, image in (('IMG_20200101_120000', RED), ('IMG_20240101_120000', GREEN), ('IMG_20220101_120000', BLUE)):
+        put(ALICE, f'{name}_{person}.jpg', with_xmp(image, person))
+own = 'PHOTO;ENCODING=b;TYPE=JPEG:' + base64.b64encode(BLUE).decode() + '\r\n'
+api(BOB, 'GET', '/contacts')
+request(BOB, 'PROPFIND', f'/remote.php/dav/addressbooks/users/{BOB}/', b'', {'Depth': '1'})
+created = [card(BOB, uid, 'PUT', text) for uid, text in {
+    'g3': vcard('g3', 'Gina Long'), 'g4': vcard('g4', 'Gina Four', '4.0'), 'hugo': vcard('hugo', HUGO.upper()),
+    'ida': vcard('ida', IDA, more=own), 'j1': vcard('j1', JAN), 'j2': vcard('j2', JAN)}.items()]
+check('contacts are created', created == [201] * 6, created)
+sync()
+faces = api(BOB, 'GET', '/people/faces?name=' + GINA)[1]
+check('faces of a person', len(faces) == 3 and all(f['name'] == GINA and f['w'] > 0 for f in faces), faces)
+check('outsiders see no faces', api(EVE, 'GET', '/people/faces?name=' + GINA)[1] == [])
+check('contacts are not touched until it is turned on', contact_photos(BOB, 'g3', 'hugo', 'j1') == [None] * 3 and api(BOB, 'GET', person_path(HUGO))[1] == {'contact': None})
+found = api(BOB, 'GET', '/contacts?search=gina')[1]
+check('contacts are found by a part of the name', [c['name'] for c in found] == ['Gina Four', 'Gina Long'], found)
+check('everyone only finds their own contacts', api(ALICE, 'GET', '/contacts?search=gina')[1] == [], api(ALICE, 'GET', '/contacts?search=gina'))
+g4, g3 = found
+link = lambda user, name, c: api(user, 'PUT', '/people/contact', {'name': name, 'book': c['book'], 'uid': c['uid']})
+check('contacts of others cannot be linked', link(ALICE, GINA, g3)[0] == 404 and link(EVE, GINA, g3)[0] == 404)
+check('unknown people cannot be linked', link(BOB, 'Nobody', g3)[0] == 404)
+for version, c in (('3.0', g3), ('4.0', g4)):
+    status, body = link(BOB, GINA, c)
+    check(f'a linked contact gets the latest face (vCard {version})', status == 200 and body['contact']['photo'] and contact_photo(BOB, c['uid']).startswith('green'), (status, body, contact_photo(BOB, c['uid'])))
+    status, body = api(BOB, 'PUT', '/people/contact/photo', {'name': GINA, 'faceId': faces[2]['id']})
+    text = card(BOB, c['uid']).decode()
+    check(f'another face can be chosen (vCard {version})', status == 200 and contact_photo(BOB, c['uid']).startswith('red') and text.count('PHOTO') == 1 and 'TEL:+49 1' in text, (status, body, contact_photo(BOB, c['uid']), text[:300]))
+check('the photo is square', len(set(contact_photo(BOB, 'g3').split()[1].split('x'))) == 1, contact_photo(BOB, 'g3'))
+check('version 3 photos have the parameters that phones need', 'PHOTO;ENCODING=B;TYPE=JPEG:' in card(BOB, 'g3').decode().upper(), card(BOB, 'g3')[:300])
+check('faces of other people cannot be chosen', api(BOB, 'PUT', '/people/contact/photo', {'name': GINA, 'faceId': api(BOB, 'GET', '/people/faces?name=' + HUGO)[1][0]['id']})[0] == 404)
+check('other members have their own links', api(ALICE, 'GET', person_path(GINA))[1] == {'contact': None})
+api(BOB, 'PUT', '/settings', {'folder': '', 'contacts': True})
+sync()
+check('contacts with the same name are linked', (api(BOB, 'GET', person_path(HUGO))[1]['contact'] or {}).get('uid') == 'hugo' and contact_photo(BOB, 'hugo').startswith('green'), (api(BOB, 'GET', person_path(HUGO)), contact_photo(BOB, 'hugo')))
+check('a photo that a contact already has stays', (api(BOB, 'GET', person_path(IDA))[1]['contact'] or {}).get('uid') == 'ida' and contact_photo(BOB, 'ida') == 'blue 400x300', contact_photo(BOB, 'ida'))
+check('it does not guess between contacts with the same name', api(BOB, 'GET', person_path(JAN))[1] == {'contact': None} and contact_photos(BOB, 'j1', 'j2') == [None, None])
+check('an own link and a chosen photo stay', api(BOB, 'GET', person_path(GINA))[1]['contact']['uid'] == 'g4' and contact_photo(BOB, 'g4').startswith('red'))
+card(BOB, 'hugo', 'PUT', vcard('hugo', HUGO))
+sync()
+check('a photo removed from a contact does not come back', contact_photo(BOB, 'hugo') is None, contact_photo(BOB, 'hugo'))
+api(BOB, 'DELETE', person_path(HUGO))
+sync()
+check('a removed link does not come back', api(BOB, 'GET', person_path(HUGO))[1] == {'contact': None}, api(BOB, 'GET', person_path(HUGO)))
+api(BOB, 'PUT', '/settings', {'folder': '', 'contacts': False})
+for person in (GINA, HUGO, IDA, JAN):
+    for name in ('IMG_20200101_120000', 'IMG_20240101_120000', 'IMG_20220101_120000'):
+        request(ALICE, 'DELETE', dav(ALICE, f'{name}_{person}.jpg'))
+sync()
+
 # ---- Photos app, through Recognize
 def photos_key(user, keys={}):
     '''Recognize only answers the Photos app, which gets this key with its page'''
