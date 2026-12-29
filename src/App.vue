@@ -330,7 +330,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', load))
 	}
 
 	.page--timeline {
-		padding-inline-end: 24px;
+		padding-inline-end: 32px;
 	}
 }
 

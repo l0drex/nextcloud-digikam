@@ -16,7 +16,7 @@
 		@pointercancel="onUp"
 		@pointerleave="hovered = null"
 		@wheel.prevent="$emit('wheel', $event)">
-		<svg v-if="curve" class="activity" :width="CURVE_WIDTH" :height="height" aria-hidden="true">
+		<svg v-if="curve" class="activity" :width="CURVE_WIDTH" :height="height" :viewBox="`0 0 ${CURVE_WIDTH} ${height}`" preserveAspectRatio="none" aria-hidden="true">
 			<path class="activity__area" :d="`${curve}H${CURVE_WIDTH}V${MARGIN}Z`" />
 			<path class="activity__line" :d="curve" />
 		</svg>
@@ -157,6 +157,7 @@ onBeforeUnmount(() => {
 	fill: none;
 	stroke: var(--color-primary-element);
 	stroke-width: 1.5;
+	vector-effect: non-scaling-stroke;
 	opacity: 0.6;
 }
 
@@ -197,21 +198,16 @@ onBeforeUnmount(() => {
 	white-space: nowrap;
 }
 
-/* The photos need the space, so the years and the curve only show up while scrolling */
+/* The photos need the space */
 @media (max-width: 700px) {
-	.track {
-		width: 24px;
-	}
-
-	.track:not(.track--active) .activity,
-	.track:not(.track--active) .year {
-		display: none;
+	.track,
+	.activity {
+		width: 28px;
 	}
 
 	.year {
-		padding: 0 6px;
-		border-radius: var(--border-radius-small);
-		background: var(--color-main-background);
+		inset-inline-end: 2px;
+		font-size: 11px;
 	}
 }
 </style>
