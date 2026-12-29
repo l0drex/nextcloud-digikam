@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { layoutOf, photoAt, positionOf, visibleSections, yearMarks } from '../../src/timeline.js'
+import { activityAt, curveOf, layoutOf, photoAt, positionOf, visibleSections, yearMarks } from '../../src/timeline.js'
 
 const day = (year, month = 1) => Date.UTC(year, month - 1, 1) / 1000
 const photos = (...dates) => dates.map((date, id) => ({ id, date }))
@@ -49,4 +49,18 @@ test('marks the years', () => {
 		{ name: 'c', photos: photos(day(2022, 12)) },
 	]), [2024, 2022])
 	assert.deepEqual(years([]), [])
+})
+
+test('busy months stand out', () => {
+	const layout = layoutOf([{ name: '', photos: [...same(60, 2024), ...same(15, 2023)] }], WIDTH)
+	const values = activityAt(layout, Array.from({ length: 11 }, (_, i) => i / 10 * layout.height))
+	assert.equal(values[0], 1)
+	assert.equal(values.at(-1), 0.5)
+	assert.ok(values.every((value, i) => i === 0 || value <= values[i - 1]))
+	assert.deepEqual(activityAt(layoutOf([], WIDTH), [0, 1]), [])
+})
+
+test('draws a smooth line', () => {
+	assert.equal(curveOf([0, 1, 0.5], 40, 20, 120), 'M40 20C40 45 0 45 0 70C0 95 20 95 20 120')
+	assert.equal(curveOf([1], 40, 0, 100), '')
 })
