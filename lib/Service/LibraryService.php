@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace OCA\ProPhoto\Service;
 
 use OCA\ProPhoto\Metadata\Labels;
+use OCP\Files\Cache\IFileAccess;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
+use OCP\FilesMetadata\Exceptions\FilesMetadataException;
+use OCP\FilesMetadata\IFilesMetadataManager;
 use OCP\ICache;
 use OCP\ICacheFactory;
 
@@ -17,12 +20,16 @@ use OCP\ICacheFactory;
  */
 class LibraryService {
 	private const CACHE_SECONDS = 300;
+	/** Written by the Photos app */
+	private const DATE_TAKEN = 'photos-original_date_time';
 
 	private ICache $cache;
 
 	public function __construct(
 		private IRootFolder $root,
 		private Store $store,
+		private IFileAccess $files,
+		private IFilesMetadataManager $metadata,
 		ICacheFactory $cacheFactory,
 	) {
 		$this->cache = $cacheFactory->createDistributed('prophoto');
@@ -58,6 +65,38 @@ class LibraryService {
 		}
 		krsort($ids);
 		return array_keys($ids);
+	}
+
+	/** @return list<array> the face regions of a person, those of the latest photos first */
+	public function facesOfPerson(string $userId, string $name): array {
+		$faces = array_values(array_filter(
+			$this->visibleFaces($userId),
+			static fn (array $face): bool => $face['name'] === $name && $face['w'] > 0 && $face['h'] > 0,
+		));
+		$dates = $this->dates(array_values(array_unique(array_column($faces, 'fileId'))));
+		usort($faces, static fn (array $a, array $b): int => [$dates[$b['fileId']] ?? 0, $b['fileId']] <=> [$dates[$a['fileId']] ?? 0, $a['fileId']]);
+		return $faces;
+	}
+
+	/**
+	 * @param list<int> $fileIds
+	 * @return array<int, int> file id => when the photo was taken. If that is unknown, when the file was changed.
+	 */
+	private function dates(array $fileIds): array {
+		$dates = [];
+		foreach (array_chunk($fileIds, 500) as $chunk) {
+			foreach ($this->files->getByFileIds($chunk) as $entry) {
+				$dates[$entry->getId()] = $entry->getMTime();
+			}
+			foreach ($this->metadata->getMetadataForFiles($chunk) as $fileId => $metadata) {
+				try {
+					$dates[$fileId] = $metadata->getInt(self::DATE_TAKEN);
+				} catch (FilesMetadataException) {
+					// The Photos app does not know it
+				}
+			}
+		}
+		return $dates;
 	}
 
 	/** @return array<string, array<int, int>> label kind => value => number of photos */
@@ -133,7 +172,7 @@ class LibraryService {
 		];
 	}
 
-	private function file(string $userId, int $fileId): ?File {
+	public function file(string $userId, int $fileId): ?File {
 		$node = $this->root->getUserFolder($userId)->getFirstNodeById($fileId);
 		return $node instanceof File ? $node : null;
 	}
