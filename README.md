@@ -13,6 +13,7 @@ recognition. Other apps are optional: with Recognize, people also appear in the 
 | Confirmed faces and the tags digiKam creates for them | People section in this app |
 
 **All images** shows every image in the photo folder, grouped by the folder it is in, also without anything from digiKam.
+Folders with the latest photos come first. This uses the date a photo was taken, or the date of the file if it has none.
 
 Tags that digiKam only uses internally are ignored.
 
@@ -91,8 +92,7 @@ of a single contact. It is off at first. New people and contacts are linked with
   photo changes for everyone who uses it.
 - The photo is set only once. It stays the same when newer photos are added, and if you remove it, it does not come back.
 - If you remove a link, the contact keeps its photo.
-- The latest face is the one on the photo that was taken last. That date comes from the Photos app. Without it, the date of
-  the file counts.
+- The latest face is the one on the photo that was taken last. If a photo has no such date, the date of the file counts.
 - A person who gets a new name in digiKam has to be linked again.
 
 ### digiKam
