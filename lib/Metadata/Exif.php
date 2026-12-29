@@ -6,10 +6,13 @@ namespace OCA\ProPhoto\Metadata;
 
 /** Reads EXIF data, which has the structure of a TIFF file. Most RAW files start with it, too. */
 final class Exif {
+	private const MAKE = 0x010F;
+	private const MODEL = 0x0110;
 	private const ORIENTATION = 0x0112;
 	private const EXIF_IFD = 0x8769;
 	private const DATE_TIME_ORIGINAL = 0x9003;
 	private const DATE_TIME_DIGITIZED = 0x9004;
+	private const LENS_MODEL = 0xA434;
 
 	private readonly bool $little;
 
@@ -28,18 +31,32 @@ final class Exif {
 
 	/** When the photo was taken, see self::timestamp() */
 	public function taken(): ?int {
-		if (!str_starts_with($this->tiff, 'II') && !str_starts_with($this->tiff, 'MM')) {
-			return null;
-		}
-		$pointer = $this->entries($this->long(4))[self::EXIF_IFD] ?? null;
-		$entries = $pointer === null ? [] : $this->entries($this->long($pointer + 8));
+		$entries = $this->details();
 		foreach ([self::DATE_TIME_ORIGINAL, self::DATE_TIME_DIGITIZED] as $tag) {
-			$date = isset($entries[$tag]) ? self::timestamp(substr($this->tiff, $this->long($entries[$tag] + 8), 19)) : null;
+			$date = self::timestamp((string)$this->text($entries, $tag));
 			if ($date !== null) {
 				return $date;
 			}
 		}
 		return null;
+	}
+
+	/** Maker and model of the camera */
+	public function camera(): ?string {
+		$entries = $this->isTiff() ? $this->entries($this->long(4)) : [];
+		return self::cameraName($this->text($entries, self::MAKE), $this->text($entries, self::MODEL));
+	}
+
+	public function lens(): ?string {
+		return $this->text($this->details(), self::LENS_MODEL);
+	}
+
+	/** Most makers repeat their name in the model, such as "NIKON CORPORATION" and "NIKON D5200" */
+	public static function cameraName(?string $make, ?string $model): ?string {
+		if ($make === null || $model === null) {
+			return $model ?? $make;
+		}
+		return stripos($model, explode(' ', $make)[0]) === 0 ? $model : "$make $model";
 	}
 
 	/**
@@ -55,6 +72,28 @@ final class Exif {
 		$time = gmmktime((int)($m[4] ?? 0), (int)($m[5] ?? 0), (int)($m[6] ?? 0), (int)$m[2], (int)$m[3], (int)$m[1]);
 		// Up to a day ahead can be the time zone
 		return $time === false || (int)$m[1] < 1800 || $time > time() + 86400 ? null : $time;
+	}
+
+	private function isTiff(): bool {
+		return str_starts_with($this->tiff, 'II') || str_starts_with($this->tiff, 'MM');
+	}
+
+	/** @return array<int, int> the entries about how the photo was taken */
+	private function details(): array {
+		$pointer = $this->isTiff() ? $this->entries($this->long(4))[self::EXIF_IFD] ?? null : null;
+		return $pointer === null ? [] : $this->entries($this->long($pointer + 8));
+	}
+
+	/** @param array<int, int> $entries */
+	private function text(array $entries, int $tag): ?string {
+		if (!isset($entries[$tag])) {
+			return null;
+		}
+		$length = $this->long($entries[$tag] + 4);
+		$at = $length > 4 ? $this->long($entries[$tag] + 8) : $entries[$tag] + 8;
+		$text = trim(mb_scrub(explode("\0", substr($this->tiff, $at, min($length, 255)))[0], 'UTF-8'));
+		// Some cameras write dashes for a lens they do not know
+		return trim($text, '- ') === '' ? null : $text;
 	}
 
 	/** @return array<int, int> tag => position of its entry */

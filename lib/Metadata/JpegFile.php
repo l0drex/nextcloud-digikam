@@ -63,7 +63,7 @@ final class JpegFile {
 			}
 		}
 		$exif = $this->exif();
-		return (new XmpDocument($packet))->read($exif?->orientation() ?? 1, $exif?->taken());
+		return (new XmpDocument($packet))->read($exif?->orientation() ?? 1, $exif);
 	}
 
 	private function exif(): ?Exif {

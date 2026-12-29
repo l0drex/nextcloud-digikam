@@ -32,7 +32,7 @@ class PhotoFile {
 		}
 		$start = $this->start($file);
 		$packet = $this->sidecar($file) ?? $this->embeddedPacket($start);
-		return (new XmpDocument($packet))->read(1, (new Exif($start))->taken());
+		return (new XmpDocument($packet))->read(1, new Exif($start));
 	}
 
 	private function sidecar(File $file): ?string {

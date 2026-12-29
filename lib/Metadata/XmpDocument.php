@@ -16,6 +16,9 @@ final class XmpDocument {
 	private const DC = 'http://purl.org/dc/elements/1.1/';
 	private const XMP = 'http://ns.adobe.com/xap/1.0/';
 	private const EXIF = 'http://ns.adobe.com/exif/1.0/';
+	private const EXIF_EX = 'http://cipa.jp/exif/1.0/';
+	private const AUX = 'http://ns.adobe.com/exif/1.0/aux/';
+	private const TIFF = 'http://ns.adobe.com/tiff/1.0/';
 	private const PHOTOSHOP = 'http://ns.adobe.com/photoshop/1.0/';
 	private const MWG = 'http://www.metadataworkinggroup.com/schemas/regions/';
 	private const AREA = 'http://ns.adobe.com/xmp/sType/Area#';
@@ -62,9 +65,22 @@ final class XmpDocument {
 		$this->rdf = $rdf;
 	}
 
-	/** @param int|null $taken from the EXIF data, which every camera writes, so it comes first */
-	public function read(int $orientation = 1, ?int $taken = null): PhotoMetadata {
-		return new PhotoMetadata($this->tags(), $this->labels(), $this->faces(), $orientation, $taken ?? $this->taken());
+	/** @param Exif|null $exif every camera writes this, so it comes first */
+	public function read(int $orientation = 1, ?Exif $exif = null): PhotoMetadata {
+		return new PhotoMetadata(
+			$this->tags(),
+			$this->labels(),
+			$this->faces(),
+			$orientation,
+			$exif?->taken() ?? $this->taken(),
+			$exif?->camera() ?? Exif::cameraName($this->text(self::TIFF, 'Make'), $this->text(self::TIFF, 'Model')),
+			$exif?->lens() ?? $this->text(self::EXIF_EX, 'LensModel') ?? $this->text(self::AUX, 'Lens'),
+		);
+	}
+
+	private function text(string $ns, string $name): ?string {
+		$text = trim((string)$this->getValue($ns, $name));
+		return $text === '' ? null : $text;
 	}
 
 	private function taken(): ?int {

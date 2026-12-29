@@ -17,6 +17,8 @@ final class PhotoMetadata {
 		public readonly array $faces = [],
 		public readonly int $orientation = 1,
 		public readonly ?int $taken = null,
+		public readonly ?string $camera = null,
+		public readonly ?string $lens = null,
 	) {
 	}
 }

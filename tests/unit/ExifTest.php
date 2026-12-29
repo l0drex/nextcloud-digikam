@@ -35,6 +35,20 @@ final class ExifTest extends TestCase {
 		self::assertNull((new Exif('RIFF of another file'))->taken());
 	}
 
+	public function testCameraAndLens(): void {
+		$ifd = static fn (array $entries): string => pack('v', count($entries) / 4) . pack(str_repeat('vvVV', count($entries) / 4), ...$entries) . pack('V', 0);
+		$tiff = 'II' . pack('vV', 42, 8)
+			. $ifd([0x010F, 2, 18, 100, 0x0110, 2, 12, 120, 0x8769, 4, 1, 50])
+			. $ifd([0xA434, 2, 9, 140]);
+		$tiff = str_pad(str_pad(str_pad($tiff, 100, "\0") . 'NIKON CORPORATION', 120, "\0") . 'NIKON D5200', 140, "\0") . "18-55mm\0\0";
+		self::assertSame('NIKON D5200', (new Exif($tiff))->camera());
+		self::assertSame('18-55mm', (new Exif($tiff))->lens());
+		self::assertNull((new Exif(str_replace('18-55mm', '-------', $tiff)))->lens());
+		self::assertNull((new Exif(self::tiff(true, '2024:05:31 12:30:05')))->camera());
+		self::assertSame('SONY ILCE-7M3', Exif::cameraName('SONY', 'ILCE-7M3'));
+		self::assertSame('Canon', Exif::cameraName('Canon', null));
+	}
+
 	public static function dates(): array {
 		return [
 			['2024-05-31T12:30:05+02:00', gmmktime(12, 30, 5, 5, 31, 2024)],
