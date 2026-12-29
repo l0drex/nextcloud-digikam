@@ -20,7 +20,7 @@ use OCP\ICacheFactory;
  */
 class LibraryService {
 	private const CACHE_SECONDS = 300;
-	/** Written by the Photos app */
+	/** Written by the Photos app, which knows a few more file types */
 	private const DATE_TAKEN = 'photos-original_date_time';
 
 	private ICache $cache;
@@ -96,6 +96,9 @@ class LibraryService {
 				}
 			}
 		}
+		foreach (array_intersect_key($this->store->etags(), $dates) as $fileId => $state) {
+			$dates[$fileId] = $state['taken'] ?? $dates[$fileId];
+		}
 		return $dates;
 	}
 
@@ -131,7 +134,7 @@ class LibraryService {
 	 * All synced images, also those without tags, labels and faces.
 	 *
 	 * @return list<array{path: string, photos: list<int>}> the folders that directly contain
-	 *     images, with file ids. Both are sorted by name.
+	 *     images, with file ids. Folders with the latest images come first, images are sorted by name.
 	 */
 	public function images(string $userId): array {
 		$synced = $this->store->etags();
@@ -139,16 +142,19 @@ class LibraryService {
 			return [];
 		}
 		$home = $this->root->getUserFolder($userId);
-		$folders = [];
+		$folders = $latest = [];
 		foreach ($home->searchByMime('image') as $node) {
 			$id = $node->getId();
 			if (isset($synced[$id])) {
+				$date = $synced[$id]['taken'] ?? $node->getMetadata()[self::DATE_TAKEN] ?? $node->getMTime();
 				// A file can be in several folders, for example if it is shared
 				unset($synced[$id]);
-				$folders[trim(dirname((string)$home->getRelativePath($node->getPath())), '/')][$id] = $node->getName();
+				$path = trim(dirname((string)$home->getRelativePath($node->getPath())), '/');
+				$folders[$path][$id] = $node->getName();
+				$latest[$path] = max($latest[$path] ?? PHP_INT_MIN, $date);
 			}
 		}
-		uksort($folders, static fn ($a, $b): int => strnatcasecmp((string)$a, (string)$b));
+		uksort($folders, static fn ($a, $b): int => $latest[$b] <=> $latest[$a] ?: strnatcasecmp((string)$a, (string)$b));
 		$result = [];
 		foreach ($folders as $path => $names) {
 			natcasesort($names);
