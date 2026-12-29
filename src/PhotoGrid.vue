@@ -2,7 +2,7 @@
 	<ul v-if="photos.length" class="grid">
 		<li v-for="{ id, count } in photos" :key="id">
 			<button type="button" :aria-label="count > 1 ? `Open photo, ${count} files` : 'Open photo'" @click="$emit('open', id)">
-				<img :src="previewUrl(id, 512)" alt="" loading="lazy">
+				<PreviewImage :file-id="id" />
 				<span v-if="count > 1" class="count" :title="`${count} files with the same name`">
 					<NcIconSvgWrapper :path="mdiImageMultipleOutline" :size="16" inline />
 					{{ count }}
@@ -21,7 +21,7 @@
 import { mdiImageMultipleOutline, mdiImageOutline } from '@mdi/js'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import { previewUrl } from './api.js'
+import PreviewImage from './PreviewImage.vue'
 
 defineProps({
 	/** Array of { id, count }, count is the number of files with the same name */

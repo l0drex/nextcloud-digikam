@@ -15,6 +15,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import PhotoGrid from './PhotoGrid.vue'
+import { scrollerOf } from './scroll.js'
 
 const PAGE = 200
 
@@ -53,10 +54,6 @@ onMounted(() => {
 	if (!end.value) {
 		return
 	}
-	let scroller = end.value.parentElement
-	while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
-		scroller = scroller.parentElement
-	}
 	// Loads the next images well before the end comes into view
 	observer = new IntersectionObserver(([entry]) => {
 		if (!entry.isIntersecting) {
@@ -66,7 +63,7 @@ onMounted(() => {
 		observer.disconnect()
 		// It only reports changes, so start again in case the end is still near
 		requestAnimationFrame(() => end.value && observer.observe(end.value))
-	}, { root: scroller, rootMargin: '1500px' })
+	}, { root: scrollerOf(end.value), rootMargin: '1500px' })
 	observer.observe(end.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
