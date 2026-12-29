@@ -120,15 +120,16 @@ class Store {
 
 	// ---- state
 
-	/** @return array{user: string, etag: string, base: array<string, int>}|null base: path => tag id, 0 without a Nextcloud tag */
+	/** @return array{user: string, etag: string, taken: int|null, base: array<string, int>}|null base: path => tag id, 0 without a Nextcloud tag */
 	public function state(int $fileId): ?array {
 		$query = $this->db->getQueryBuilder();
-		$query->select('user_id', 'etag', 'base')->from('prophoto_state')
+		$query->select('user_id', 'etag', 'taken', 'base')->from('prophoto_state')
 			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
 		$row = $this->rows($query)[0] ?? null;
 		return $row === null ? null : [
 			'user' => (string)$row['user_id'],
 			'etag' => (string)$row['etag'],
+			'taken' => $row['taken'] === null ? null : (int)$row['taken'],
 			'base' => json_decode($row['base'], true, 512, JSON_THROW_ON_ERROR),
 		];
 	}
@@ -154,7 +155,7 @@ class Store {
 	}
 
 	/** @param array<string, int> $base */
-	public function saveState(string $userId, int $fileId, string $etag, array $base, ?string $error): void {
+	public function saveState(string $userId, int $fileId, string $etag, array $base, ?int $taken, ?string $error): void {
 		$json = json_encode((object)$base, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 		if ($this->state($fileId) === null) {
 			$query = $this->db->getQueryBuilder();
@@ -163,6 +164,7 @@ class Store {
 				'file_id' => $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT),
 				'etag' => $query->createNamedParameter($etag),
 				'base' => $query->createNamedParameter($json),
+				'taken' => $query->createNamedParameter($taken, $taken === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
 				'error' => $query->createNamedParameter($error),
 			])->executeStatement();
 			return;
@@ -172,18 +174,23 @@ class Store {
 			->set('user_id', $query->createNamedParameter($userId))
 			->set('etag', $query->createNamedParameter($etag))
 			->set('base', $query->createNamedParameter($json))
+			->set('taken', $query->createNamedParameter($taken, $taken === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT))
 			->set('error', $query->createNamedParameter($error))
 			->where($query->expr()->eq('file_id', $query->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
 			->executeStatement();
 	}
 
-	/** @return array<int, array{user: string, etag: string}> by file id */
+	/** @return array<int, array{user: string, etag: string, taken: int|null}> by file id */
 	public function etags(): array {
 		$query = $this->db->getQueryBuilder();
-		$query->select('file_id', 'user_id', 'etag')->from('prophoto_state');
+		$query->select('file_id', 'user_id', 'etag', 'taken')->from('prophoto_state');
 		$result = [];
 		foreach ($this->rows($query) as $row) {
-			$result[(int)$row['file_id']] = ['user' => (string)$row['user_id'], 'etag' => (string)$row['etag']];
+			$result[(int)$row['file_id']] = [
+				'user' => (string)$row['user_id'],
+				'etag' => (string)$row['etag'],
+				'taken' => $row['taken'] === null ? null : (int)$row['taken'],
+			];
 		}
 		return $result;
 	}

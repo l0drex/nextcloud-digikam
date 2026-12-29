@@ -136,7 +136,7 @@ class SyncService {
 				'file' => $fileId, 'message' => $error, 'exception' => $e, 'app' => 'prophoto',
 			]);
 			$state = $this->store->state($fileId);
-			$this->store->saveState($userId, $fileId, $state['etag'] ?? '', $state['base'] ?? [], $error);
+			$this->store->saveState($userId, $fileId, $state['etag'] ?? '', $state['base'] ?? [], $state['taken'] ?? null, $error);
 			$this->store->requeue($userId, $fileId, true, $attempts + 1);
 			return $error;
 		}
@@ -159,7 +159,7 @@ class SyncService {
 			$metadata = $this->photos->read($file);
 		} catch (UnsupportedException $e) {
 			// Nothing can be said about this file, so leave its tags alone
-			$this->store->saveState($userId, $fileId, $file->getEtag(), $state['base'] ?? [], $e->getMessage());
+			$this->store->saveState($userId, $fileId, $file->getEtag(), $state['base'] ?? [], $state['taken'] ?? null, $e->getMessage());
 			return;
 		}
 
@@ -200,7 +200,7 @@ class SyncService {
 			$this->tags->change($fileId, $assign, [...$unassign, ...array_keys($leftover)]);
 			$this->store->replaceFaces($fileId, $people, $metadata->orientation);
 			$this->store->replaceLabels($fileId, $metadata->labels);
-			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, null);
+			$this->store->saveState($userId, $fileId, $file->getEtag(), $newBase, $metadata->taken, null);
 		});
 		// Up to version 0.6, nested tags were Nextcloud tags too
 		$nested = array_filter($unassign, static fn (int $id): bool => $isNested($assigned[$id]));
