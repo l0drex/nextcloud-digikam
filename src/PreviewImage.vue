@@ -1,5 +1,6 @@
 <template>
-	<img ref="image" :src="src" alt="">
+	<!-- Some browsers draw a border around images that are not loaded yet -->
+	<img ref="image" :src="src" :style="{ visibility: src ? undefined : 'hidden' }" alt="">
 </template>
 
 <script>
@@ -21,6 +22,8 @@ const SMALL = 256
 const LARGE = 1024
 /** Previews that exist already are faster than this, then the thumbnail is not needed */
 const PATIENCE = 150
+/** Seconds until the next try if the server does not answer, for example during an update */
+const RETRY = [3, 10, 30]
 
 const props = defineProps({ fileId: { type: Number, required: true } })
 
@@ -34,7 +37,10 @@ let previewFailed = false
 let hasThumbnail = null
 let cancelPreview = null
 let cancelThumbnail = null
+let cancelIcon = null
+let retries = 0
 let timer
+let retryTimer
 let unwatch = null
 
 /** Images in view go first, from top to bottom, then the closest ones */
@@ -97,8 +103,29 @@ function loadThumbnail() {
 }
 
 function showIcon() {
-	if (previewFailed && hasThumbnail === false && !hasPreview) {
-		src.value = iconUrl(props.fileId)
+	if (!previewFailed || hasThumbnail !== false || hasPreview || cancelIcon) {
+		return
+	}
+	cancelIcon = loadImage(iconUrl(props.fileId), (loaded) => {
+		cancelIcon = null
+		src.value = loaded.src
+	}, () => {
+		// There is an icon for every file, so the server has a problem
+		cancelIcon = null
+		hasThumbnail = null
+		retryTimer = setTimeout(start, 1000 * RETRY[Math.min(retries++, RETRY.length - 1)])
+	})
+}
+
+function start() {
+	clearTimeout(retryTimer)
+	if (!cancelPreview) {
+		previewFailed = false
+		loadPreview()
+	}
+	if (hasThumbnail === null && !hasPreview && !cancelThumbnail) {
+		clearTimeout(timer)
+		timer = setTimeout(loadThumbnail, PATIENCE)
 	}
 }
 
@@ -112,22 +139,19 @@ function stop() {
 	stopThumbnail()
 	cancelPreview?.()
 	cancelPreview = null
+	cancelIcon?.()
+	cancelIcon = null
+	clearTimeout(retryTimer)
 }
 
 onMounted(() => {
 	unwatch = watchVisibility(image.value, (isNear) => {
 		near = isNear
-		if (!isNear) {
+		if (isNear) {
+			start()
+		} else {
 			// Do not keep those in view waiting
 			stop()
-			return
-		}
-		if (!cancelPreview) {
-			loadPreview()
-		}
-		if (hasThumbnail === null && !hasPreview && !cancelThumbnail) {
-			clearTimeout(timer)
-			timer = setTimeout(loadThumbnail, PATIENCE)
 		}
 	})
 })

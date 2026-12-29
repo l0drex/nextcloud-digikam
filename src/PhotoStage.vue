@@ -28,6 +28,8 @@ import { displayName } from './labels.js'
 const MEDIUM = 1024
 const LARGE = 4096
 const ICON = 128
+/** Until the next try if the server does not answer, for example during an update */
+const RETRY = 5000
 
 const props = defineProps({
 	fileId: { type: Number, required: true },
@@ -42,6 +44,7 @@ const size = reactive({ width: 0, height: 0 })
 /** The image on screen. It stays until the next one has loaded. */
 const shown = shallowRef(null)
 let running = []
+let retryTimer
 
 const percent = (share) => share * 100 + '%'
 
@@ -87,7 +90,10 @@ function load() {
 		start(thumbnailUrl(fileId, true), (loaded) => {
 			show(fileId, 2, loaded)
 			preload()
-		}, () => start(iconUrl(fileId), (loaded) => show(fileId, 0, loaded)))
+		}, () => start(iconUrl(fileId), (loaded) => show(fileId, 0, loaded), () => {
+			// There is an icon for every file, so the server has a problem
+			retryTimer = setTimeout(load, RETRY)
+		}))
 	})
 }
 
@@ -98,6 +104,7 @@ function preload() {
 }
 
 function stop() {
+	clearTimeout(retryTimer)
 	running.forEach((abort) => abort())
 	running = []
 }
