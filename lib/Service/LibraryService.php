@@ -84,13 +84,10 @@ class LibraryService {
 	 * For showing photos: those with the same name in the same folder are one entry.
 	 *
 	 * @param list<int> $fileIds
-	 * @return list<array{id: int, count: int}> latest first, see PhotoGroups
+	 * @return list<array{id: int, count: int, date: int}> latest first, see PhotoGroups
 	 */
 	public function grouped(array $fileIds): array {
-		return array_map(
-			static fn (array $group): array => ['id' => $group['id'], 'count' => $group['count']],
-			PhotoGroups::build($this->details($fileIds)),
-		);
+		return PhotoGroups::build($this->details($fileIds));
 	}
 
 	/**
@@ -158,7 +155,7 @@ class LibraryService {
 	/**
 	 * All synced images, also those without tags, labels and faces.
 	 *
-	 * @return list<array{path: string, photos: list<array{id: int, count: int}>}> the folders that
+	 * @return list<array{path: string, photos: list<array{id: int, count: int, date: int}>}> the folders that
 	 *     directly contain images, see grouped(). Folders with the latest images come first,
 	 *     the images in them start with the earliest one.
 	 */

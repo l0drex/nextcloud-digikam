@@ -250,6 +250,7 @@ put(BOB, 'x1.jpg', SCAN)
 sync()
 pairs = next(f['photos'] for f in api(READER, 'GET', '/images')[1] if f['path'] == FOLDER + '/Pairs')
 check('files with the same name are one photo, the JPEG is shown', {p['id']: p['count'] for p in pairs} == {PAIR['X1.jpg']: 3, PAIR['x10.ARW']: 1, PAIR['x2.jpg']: 1} and pairs[0]['id'] == PAIR['x2.jpg'], (pairs, PAIR))
+check('photos have a date', all(isinstance(p['date'], int) and p['date'] > 0 for p in pairs), pairs)
 group = api(READER, 'GET', f"/photos/{PAIR['x1.ARW']}")[1]['group']
 check('a photo knows the others with its name, RAW comes last', [g['id'] for g in group] == [PAIR['X1.jpg'], PAIR['x1.png'], PAIR['x1.ARW']], group)
 make = XMP.replace('xmp:Rating=', 'xmp:CreateDate="2023-05-06T07:08:09+02:00" xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:aux="http://ns.adobe.com/exif/1.0/aux/" tiff:Make="Canon" tiff:Model="Canon EOS 5D" aux:Lens="EF50mm" xmp:Rating=')
