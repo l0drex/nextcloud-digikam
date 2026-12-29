@@ -14,7 +14,7 @@
 				</span>
 			</template>
 		</div>
-		<NcLoadingIcon v-if="shown?.fileId !== fileId" class="loading" :size="48" />
+		<NcLoadingIcon v-if="shown?.fileId !== fileId" class="spinner" :size="48" />
 	</div>
 </template>
 
@@ -150,7 +150,7 @@ img {
 	height: 100%;
 }
 
-.loading {
+.spinner {
 	position: absolute;
 	inset: 0;
 	margin: auto;

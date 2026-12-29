@@ -62,7 +62,7 @@
 		</NcAppNavigation>
 
 		<NcAppContent :page-heading="title">
-			<div class="content">
+			<div class="page-frame">
 				<div ref="page" class="page" :class="{ 'page--timeline': showsTimeline }">
 					<div>
 						<div class="page__header">
@@ -250,7 +250,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', load))
 </script>
 
 <style scoped>
-.content {
+.page-frame {
 	position: relative;
 	overflow: hidden;
 	height: 100%;
