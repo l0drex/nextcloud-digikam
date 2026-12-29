@@ -17,7 +17,7 @@ Folders with the latest photos come first, and the photos in each folder start w
 
 Files with the same name in the same folder, such as `DSC1.jpg` and `DSC1.arw`, are shown as one photo with the number of
 files. The JPEG is preferred, and RAW is only shown if there is no other image. Open the photo to see all its files in the
-sidebar, next to the people on it, the date, the camera and the lens. The numbers next to people, tags and labels still count every file.
+sidebar, next to the people on it, the date, the camera and the lens. The arrow keys show the previous and next photo. The numbers next to people, tags and labels still count every file.
 
 Tags that digiKam only uses internally are ignored.
 
@@ -105,6 +105,8 @@ In the metadata settings, let digiKam write tags, labels and face tags **to the 
 
 ## Good to know
 
+- Until Nextcloud has created a preview, the app shows the small picture that most cameras store inside the photo. RAW files
+  without a preview are always shown this way.
 - Nextcloud tags are shared by the whole server. Other users can see the **names** of your top-level tags, even if they cannot access
   the photos. People, labels and the tags in this app are only visible to users who can access the photos.
 - A tag counts as a person if it has the same name as a face on one of the photos.
